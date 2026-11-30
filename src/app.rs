@@ -24,7 +24,7 @@ use crate::{
     icons,
     desktop,
     style,
-    ddc, dev, displays, docker, keyboard, services, usage, swipe::swipe, system, tasks, workspaces,
+    ddc, dev, displays, docker, keyboard, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
     i18n::{self, T},
     media::{self, Media},
     notifications::{self, Notification},
@@ -58,6 +58,9 @@ const FAST: Duration = Duration::from_millis(16);
 const SLOW: Duration = Duration::from_millis(33);
 /// How long what comes in with the popup takes, with some to spare.
 const INTRO: Duration = Duration::from_millis(1100);
+/// How long what opening read stays fresh: the icon clicked over and over
+/// doesn't start every read (processes, D-Bus, a Wi-Fi scan) each time.
+const REREAD: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
@@ -219,6 +222,8 @@ pub struct App {
     prefs: Prefs,
     popup: Option<window::Id>,
     opened: Instant,
+    /// When opening last read what the cards show.
+    read_on_open: Option<Instant>,
     page: Page,
     net: Network,
     bt: Bluetooth,
@@ -1103,11 +1108,58 @@ impl App {
             self.selected = today;
             self.visible = today.first_of_month();
         }
-        // Only what a card or tile shown needs: the others cost nothing.
+        let mut tasks = vec![untip];
+        if self.read_on_open.is_none_or(|at| at.elapsed() > REREAD) {
+            self.read_on_open = Some(Instant::now());
+            tasks.extend(self.read_shown());
+        }
+        tasks.push(cosmic::surface::surface_task(surface::action::app_popup(
+            |_: &Self| Default::default(),
+            move |app: &mut Self| {
+                let applet = &app.core.applet;
+                let mut settings = applet.get_popup_settings(parent, id, None, None, None);
+                let (w, h) = app.screen;
+                // What the panel takes, and a little air.
+                let panel = app.panel_room() as u32;
+                let p = &mut settings.positioner;
+                let width = app.main_width();
+                match app.prefs.layout {
+                    Layout::Dropdown => {
+                        p.size_limits = Limits::NONE
+                            .min_width(WIDTH)
+                            .max_width(width)
+                            .min_height(1.0)
+                            .max_height(h.saturating_sub(panel) as f32);
+                    }
+                    Layout::Side => {
+                        let size = (width as u32 + 40, h.saturating_sub(panel));
+                        // Far to the right: the compositor slides it back to the edge.
+                        p.offset.0 = w as i32;
+                        p.size = Some(size);
+                        p.size_limits = Limits::NONE.width(size.0 as f32).height(size.1 as f32);
+                    }
+                    Layout::Fullscreen => {
+                        let size = (w, h.saturating_sub(panel));
+                        p.size = Some(size);
+                        p.size_limits = Limits::NONE.width(size.0 as f32).height(size.1 as f32);
+                    }
+                }
+                // Slide and resize to stay on screen.
+                p.constraint_adjustment = 1 | 2 | 16 | 32;
+                settings
+            },
+            None,
+        )));
+        Task::batch(tasks)
+    }
+
+    /// What the cards and tiles shown need, read as the popup opens. Only
+    /// those: the others cost nothing.
+    fn read_shown(&mut self) -> Vec<app::Task<Message>> {
         let (sections, tiles) = (self.prefs.sections.clone(), self.prefs.tiles.clone());
         let shows = |s: Section| sections.contains(&s);
         let tiled = |t: Tile| shows(Section::Controls) && tiles.contains(&t);
-        let mut tasks = vec![untip];
+        let mut tasks = Vec::new();
         // Today's events: the calendar's, and the island's meeting about to start.
         if shows(Section::Calendar) || shows(Section::Island) {
             tasks.push(self.load_events());
@@ -1155,44 +1207,7 @@ impl App {
             self.scanned = Some(Instant::now());
             tasks.push(fire(async move { _ = sys::scan_wifi(device).await }));
         }
-        tasks.push(cosmic::surface::surface_task(surface::action::app_popup(
-            |_: &Self| Default::default(),
-            move |app: &mut Self| {
-                let applet = &app.core.applet;
-                let mut settings = applet.get_popup_settings(parent, id, None, None, None);
-                let (w, h) = app.screen;
-                // What the panel takes, and a little air.
-                let panel = app.panel_room() as u32;
-                let p = &mut settings.positioner;
-                let width = app.main_width();
-                match app.prefs.layout {
-                    Layout::Dropdown => {
-                        p.size_limits = Limits::NONE
-                            .min_width(WIDTH)
-                            .max_width(width)
-                            .min_height(1.0)
-                            .max_height(h.saturating_sub(panel) as f32);
-                    }
-                    Layout::Side => {
-                        let size = (width as u32 + 40, h.saturating_sub(panel));
-                        // Far to the right: the compositor slides it back to the edge.
-                        p.offset.0 = w as i32;
-                        p.size = Some(size);
-                        p.size_limits = Limits::NONE.width(size.0 as f32).height(size.1 as f32);
-                    }
-                    Layout::Fullscreen => {
-                        let size = (w, h.saturating_sub(panel));
-                        p.size = Some(size);
-                        p.size_limits = Limits::NONE.width(size.0 as f32).height(size.1 as f32);
-                    }
-                }
-                // Slide and resize to stay on screen.
-                p.constraint_adjustment = 1 | 2 | 16 | 32;
-                settings
-            },
-            None,
-        )));
-        Task::batch(tasks)
+        tasks
     }
 
     /// Looking for Bluetooth devices started, or (if it runs) stopped.
@@ -1480,7 +1495,8 @@ impl App {
                 let column = &mut columns[self.prefs.column(s).min(fit - 1)];
                 let part = shape(part, islands);
                 let drop = since.map_or(0.0, |t| (1.0 - sky::ease(t - column.len() as f32 * 0.05, 0.45)) * 18.0);
-                column.push(if drop > 0.1 { container(part).padding([drop, 0.0, 0.0, 0.0]).into() } else { part });
+                // Moved where drawn only: the popup keeps its size meanwhile.
+                column.push(if drop > 0.1 { shift(part, drop).into() } else { part });
             }
         }
         columns
@@ -2030,6 +2046,7 @@ impl cosmic::Application for App {
             prefs: Prefs::load(),
             popup: None,
             opened: Instant::now(),
+            read_on_open: None,
             page: Page::Main,
             net: Network::default(),
             bt: Bluetooth::default(),
@@ -3734,12 +3751,22 @@ impl cosmic::Application for App {
             let slide = if self.prefs.animate { (1.0 - sky::ease(self.paged.elapsed().as_secs_f32(), 0.25)) * 36.0 } else { 0.0 };
             container(self.sub_page()).padding([14.0, 14.0, 14.0, 14.0 + slide]).clip(true).into()
         };
+        // No scrollbar while the popup opens: it grows to its size meanwhile,
+        // shorter than what it shows for a moment.
+        let scroll = |content| {
+            let scrollable = widget::scrollable(content);
+            if self.opened.elapsed() < INTRO {
+                scrollable.direction(iced::widget::scrollable::Direction::Vertical(iced::widget::scrollable::Scrollbar::hidden()))
+            } else {
+                scrollable
+            }
+        };
         let body: Element<'_, Message> = if self.prefs.islands && self.page == Page::Main {
-            swipe(widget::scrollable(content)).into()
+            swipe(scroll(content)).into()
         } else {
             // One surface, outside the scrolling, so a side panel runs the
             // screen's full height.
-            let surface = panel(swipe(widget::scrollable(content)).into(), width);
+            let surface = panel(swipe(scroll(content)).into(), width);
             if layout == Layout::Side { surface.height(Length::Fill).into() } else { surface.into() }
         };
         let body: Element<'_, Message> = if preview().is_some() { preview_frame(body) } else { body };

@@ -21,6 +21,7 @@ mod notifications;
 mod pomodoro;
 mod sky;
 mod services;
+mod shift;
 mod style;
 mod swipe;
 mod sys;
