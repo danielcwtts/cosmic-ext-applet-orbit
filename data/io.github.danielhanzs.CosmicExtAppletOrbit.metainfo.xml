@@ -44,19 +44,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Quick tiles, sliders, the calendar and the weather hour by hour, in one popup</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.1/data/screenshots/dropdown.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.2/data/screenshots/dropdown.png</image>
     </screenshot>
     <screenshot>
       <caption>In three columns: the calendar, weather, clocks, tasks, a note, the system load and AI usage</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.1/data/screenshots/columns.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.2/data/screenshots/columns.png</image>
     </screenshot>
     <screenshot>
       <caption>As separate islands, with medium-contrast tiles, the AI usage and world clocks</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.1/data/screenshots/islands.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.2/data/screenshots/islands.png</image>
     </screenshot>
     <screenshot>
       <caption>Each card's own settings: the weather's</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.1/data/screenshots/settings.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.2/data/screenshots/settings.png</image>
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">io.github.danielhanzs.CosmicExtAppletOrbit.desktop</launchable>
@@ -100,6 +100,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.2" date="2026-11-30">
+      <description>
+        <p>Smoother, lighter popup: no monitor probing when it opens (it stalled the whole screen), nothing read for cards that are hidden, and steadier animations.</p>
+      </description>
+    </release>
     <release version="1.2.1" date="2026-11-30">
       <description>
         <p>New screenshots, nothing private in previews, and a fix for leftover pactl processes filling up the sound server.</p>
