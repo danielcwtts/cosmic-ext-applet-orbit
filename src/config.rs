@@ -95,6 +95,60 @@ pub enum PanelIcons {
     All,
 }
 
+/// How the forecast's hours show: in columns, as clock-weather-card's
+/// strip, or as one bar colored by the weather, as lovelace-hourly-weather's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum HourStyle {
+    Strip,
+    Bar,
+}
+
+/// A forecast's figure besides the temperature, or in its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Measure {
+    Off,
+    Temperature,
+    /// Chance of rain or snow.
+    Chance,
+    /// How much rain or snow.
+    Amount,
+    Wind,
+    Humidity,
+    Uv,
+}
+
+/// What the weather's bar says in each stretch of one weather.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BarLabel {
+    Off,
+    Name,
+    Icon,
+}
+
+/// The forecast's colors: the COSMIC theme's, the cards' own (clock-weather-
+/// card's and lovelace-hourly-weather's), or the theme's accent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Palette {
+    Theme,
+    Colorful,
+    Accent,
+}
+
+/// What the weather's line says besides the place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Detail {
+    FeelsLike,
+    Wind,
+    Humidity,
+    Uv,
+    /// Today's sunrise and sunset.
+    Sun,
+}
+
+impl Detail {
+    pub const ALL: [Detail; 5] = [Detail::FeelsLike, Detail::Wind, Detail::Humidity, Detail::Uv, Detail::Sun];
+}
+
 /// A part of the popup, shown or not, in an order of the user's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Section {
@@ -198,11 +252,31 @@ pub struct Prefs {
     pub usage_panel: bool,
     /// The forecast open, or only today's line.
     pub weather_open: bool,
-    /// The forecast's hours shown, and how many (up to 24).
+    /// The forecast's hours shown, and how many (up to 48).
     pub weather_hourly: bool,
     pub weather_hours: u8,
-    /// Days ahead in the forecast (up to 7).
+    pub weather_style: HourStyle,
+    /// Under each hour, or each label of the bar.
+    pub weather_hour_measure: Measure,
+    /// The strip's sunrise and sunset, between the hours.
+    pub weather_sun: bool,
+    pub weather_bar_label: BarLabel,
+    /// The bar's hours per label under it.
+    pub weather_label_every: u8,
+    pub weather_bar_temperatures: bool,
+    /// Days in the forecast, today with them (up to 7).
     pub weather_days: u8,
+    /// What the days' bars show.
+    pub weather_day_measure: Measure,
+    pub weather_palette: Palette,
+    /// A dot on today's bar at the temperature now.
+    pub weather_now_dot: bool,
+    /// Temperatures to a tenth of a degree.
+    pub weather_decimals: bool,
+    pub weather_details: Vec<Detail>,
+    /// The cards moving for a while after the popup opens: the weather's
+    /// icons and backdrop, bars growing in, what marks now glowing.
+    pub animate: bool,
     /// The notifications' list open, or only their count.
     pub notifications_open: bool,
     /// Other places' clocks, by time zone ("America/New_York").
@@ -245,7 +319,19 @@ impl Default for Prefs {
             weather_open: false,
             weather_hourly: true,
             weather_hours: 24,
+            weather_style: HourStyle::Bar,
+            weather_hour_measure: Measure::Chance,
+            weather_sun: true,
+            weather_bar_label: BarLabel::Icon,
+            weather_label_every: 3,
+            weather_bar_temperatures: true,
             weather_days: 5,
+            weather_day_measure: Measure::Temperature,
+            weather_palette: Palette::Theme,
+            weather_now_dot: true,
+            weather_decimals: false,
+            weather_details: vec![Detail::FeelsLike, Detail::Wind],
+            animate: true,
             notifications_open: true,
             columns: None,
             clocks: Vec::new(),

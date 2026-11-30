@@ -169,8 +169,11 @@ pub fn changes() -> Subscription<()> {
     Subscription::run(|| {
         stream::channel(4, async |mut out| {
             loop {
-                let child = crate::host::command("pactl")
-                    .arg("subscribe")
+                // In English whatever the language: its own reads' clients are
+                // told apart by the word "client", and a translated one (Hungarian
+                // "kliens") would have every read set off the next.
+                let child = crate::host::command("env")
+                    .args(["LC_ALL=C", "pactl", "subscribe"])
                     .stdout(std::process::Stdio::piped())
                     .kill_on_drop(true)
                     .spawn();

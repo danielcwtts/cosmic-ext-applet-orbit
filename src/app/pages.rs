@@ -55,6 +55,14 @@ impl App {
         match self.page {
             Page::Wifi => {
                 column = column.push(self.page_header(T.wifi, Some((self.net.wifi_enabled, Message::SetWifi))));
+                // Looking for networks: waves going out, one after another.
+                if let Some(at) = self.scanned.filter(|at| self.prefs.animate && self.net.wifi_enabled && at.elapsed() < SCAN) {
+                    column = column.push(
+                        container(iced::widget::canvas(sky::Waves { t: at.elapsed().as_secs_f32() }).width(Length::Fixed(28.0)).height(Length::Fixed(20.0)))
+                            .center_x(Length::Fill)
+                            .padding([0, 0, 4, 0]),
+                    );
+                }
                 if self.net.wifi_enabled {
                     for ap in &self.net.access_points {
                         let message = match (ap.active, &self.net.wifi_device) {
@@ -87,6 +95,27 @@ impl App {
                             device.connected,
                             Some(Message::BtConnect(device.path.clone(), !device.connected)),
                         ));
+                    }
+                    // Others near, to pair with a click; waves while it looks.
+                    let mut head = widget::Row::new().spacing(8).align_y(Alignment::Center).push(text::heading(T.other_devices).width(Length::Fill));
+                    if self.bt.discovering && self.prefs.animate {
+                        head = head.push(
+                            iced::widget::canvas(sky::Waves { t: self.paged.elapsed().as_secs_f32() }).width(Length::Fixed(28.0)).height(Length::Fixed(20.0)),
+                        );
+                    }
+                    column = column.push(container(head).padding([12, 10, 4, 10]));
+                    for device in &self.bt.found {
+                        let pairing = self.bt_pairing.as_ref() == Some(&device.path);
+                        column = column.push(self.item(
+                            named(&format!("{}-symbolic", device.icon)),
+                            device.name.clone(),
+                            pairing.then(|| T.connecting.to_string()),
+                            false,
+                            self.bt_pairing.is_none().then(|| Message::BtPair(device.path.clone())),
+                        ));
+                    }
+                    if let Some(err) = &self.bt_error {
+                        column = column.push(container(error_text(err)).padding([4, 10]));
                     }
                 }
                 column = column.push(self.more(&["bluetooth"]));

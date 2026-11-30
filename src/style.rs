@@ -3,6 +3,7 @@
 //! Colors that read: on a bright accent (lime green, yellow…) the theme's
 //! white text disappears, so lit surfaces pick black or white by contrast.
 
+use crate::config::Palette;
 use cosmic::{
     iced::{Background, Color},
     theme,
@@ -125,6 +126,97 @@ pub fn on_tile(on: bool) -> theme::Button {
     })
 }
 
+fn hex(hex: u32) -> Color {
+    Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+fn mix(a: Color, b: Color, f: f32) -> Color {
+    Color::from_rgb(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f)
+}
+
+/// clock-weather-card's temperatures to colors, °C, cold blue to hot orange.
+fn stops() -> [(f64, Color); 6] {
+    [(-10.0, 0x78A2CC), (0.0, 0xA4C3D2), (10.0, 0x79D2B3), (20.0, 0xFCF570), (30.0, 0xFF964F), (40.0, 0xFFC09F)].map(|(t, c)| (t, hex(c)))
+}
+
+/// The color of a temperature in °C, between the stops'.
+fn ramp(celsius: f64, stops: &[(f64, Color); 6]) -> Color {
+    let i = stops.iter().position(|(t, _)| celsius < *t).unwrap_or(stops.len());
+    let (a, b) = match i {
+        0 => (stops[0], stops[0]),
+        i if i == stops.len() => (stops[i - 1], stops[i - 1]),
+        i => (stops[i - 1], stops[i]),
+    };
+    mix(a.1, b.1, if b.0 > a.0 { ((celsius - a.0) / (b.0 - a.0)) as f32 } else { 0.0 })
+}
+
+/// A bar from `low` to `high`, left to right. With the theme's colors, the
+/// accent's shades: faint at the coldest of `scale` (the days' lows to
+/// highs), full at the warmest. Or clock-weather-card's colors, or the accent.
+pub fn temperatures(low: f64, high: f64, scale: (f64, f64), fahrenheit: bool, palette: Palette, theme: &cosmic::Theme) -> Background {
+    let accent = Color::from(theme.cosmic().accent_color());
+    match palette {
+        Palette::Accent => return accent.into(),
+        Palette::Theme => {
+            let bg = Color::from(theme.cosmic().bg_color());
+            let shade = |t: f64| {
+                let f = if scale.1 > scale.0 { ((t - scale.0) / (scale.1 - scale.0)).clamp(0.0, 1.0) } else { 1.0 };
+                mix(bg, accent, 0.35 + 0.65 * f as f32)
+            };
+            let gradient = cosmic::iced::gradient::Linear::new(cosmic::iced::Degrees(90.0)).add_stop(0.0, shade(low)).add_stop(1.0, shade(high));
+            return Background::Gradient(gradient.into());
+        }
+        Palette::Colorful => {}
+    }
+    let stops = stops();
+    let celsius = |t: f64| if fahrenheit { (t - 32.0) * 5.0 / 9.0 } else { t };
+    let (low, high) = (celsius(low), celsius(high));
+    if high - low < 0.01 {
+        return ramp(low, &stops).into();
+    }
+    // Two ends and at most the six stops between: the eight iced takes.
+    let gradient = stops
+        .iter()
+        .filter(|(t, _)| low < *t && *t < high)
+        .fold(cosmic::iced::gradient::Linear::new(cosmic::iced::Degrees(90.0)).add_stop(0.0, ramp(low, &stops)), |g, (t, c)| {
+            g.add_stop(((t - low) / (high - low)) as f32, *c)
+        })
+        .add_stop(1.0, ramp(high, &stops));
+    Background::Gradient(gradient.into())
+}
+
+/// The weather's bar colors: the accent's shades, full in sun, faint in
+/// cloud and at night, darker in rain, lighter in snow; or
+/// lovelace-hourly-weather's own.
+pub fn sky(condition: crate::weather::Condition, day: bool, palette: Palette, theme: &cosmic::Theme) -> Color {
+    use crate::weather::Condition::*;
+    if palette == Palette::Colorful {
+        return hex(match (condition, day) {
+            (Clear, true) => 0x90cbff,
+            (Clear, false) => 0x111111,
+            (PartlyCloudy, true) => 0xb3dbff,
+            (PartlyCloudy, false) => 0x333333,
+            (Cloudy | Fog, _) => 0x777777,
+            (Drizzle | Rain | Storm, _) => 0x44739d,
+            (Snow, _) => 0xffffff,
+        });
+    }
+    let cosmic = theme.cosmic();
+    let (bg, accent) = (Color::from(cosmic.bg_color()), Color::from(cosmic.accent_color()));
+    match (condition, day) {
+        (Clear, true) => accent,
+        (Clear, false) => mix(bg, accent, 0.15),
+        (PartlyCloudy, true) => mix(bg, accent, 0.65),
+        (PartlyCloudy, false) => mix(bg, accent, 0.28),
+        (Cloudy, _) => mix(bg, accent, 0.42),
+        (Fog, _) => mix(bg, accent, 0.32),
+        (Drizzle, _) => mix(accent, Color::BLACK, 0.3),
+        (Rain, _) => mix(accent, Color::BLACK, 0.5),
+        (Storm, _) => mix(accent, Color::BLACK, 0.7),
+        (Snow, _) => mix(accent, Color::WHITE, 0.7),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +228,18 @@ mod tests {
         assert_eq!(readable(Color::from_rgb(1.0, 0.9, 0.2)), Color::from_rgb(0.07, 0.07, 0.07));
         assert_eq!(readable(Color::from_rgb(0.1, 0.2, 0.6)), Color::WHITE);
         assert_eq!(readable(Color::from_rgb(0.75, 0.1, 0.1)), Color::WHITE);
+    }
+
+    #[test]
+    fn colors_temperatures() {
+        let theme = cosmic::Theme::dark();
+        let stops = stops();
+        assert_eq!(ramp(-30.0, &stops), ramp(-10.0, &stops));
+        assert_eq!(ramp(55.0, &stops), ramp(40.0, &stops));
+        assert_eq!(ramp(20.0, &stops), hex(0xFCF570));
+        // Halfway from 0 °C's light blue to 10 °C's turquoise.
+        assert!((ramp(5.0, &stops).r - (0xA4 + 0x79) as f32 / 2.0 / 255.0).abs() < 1e-4);
+        // 50 °F is 10 °C.
+        assert_eq!(temperatures(50.0, 50.0, (50.0, 50.0), true, Palette::Colorful, &theme), Background::Color(ramp(10.0, &stops)));
     }
 }

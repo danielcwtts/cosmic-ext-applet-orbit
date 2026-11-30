@@ -96,6 +96,7 @@ impl App {
                     .spacing(10)
                     .push(column_count)
                     .push(described(switch(T.islands, self.prefs.islands, Message::SetIslands), T.islands_hint))
+                    .push(switch(T.animations, self.prefs.animate, Message::Animate))
                     .into(),
             ))
             .push(group(T.tile_style, T.tile_style_hint, looks.into()))
@@ -432,30 +433,52 @@ impl App {
             sections = sections.push(
                 row.push(button::icon(icon::from_name("go-up-symbolic")).on_press_maybe(self.neighbor(i, true).map(|_| Message::MoveSection(i, true))))
                     .push(button::icon(icon::from_name("go-down-symbolic")).on_press_maybe(self.neighbor(i, false).map(|_| Message::MoveSection(i, false))))
-                    .push(widget::toggler(true).on_toggle_maybe((section != Section::Status).then_some(move |on| Message::ShowSection(section, on)))),
+                    .push(widget::toggler(true).on_toggle_maybe((section != Section::Status).then_some(move |on| Message::ShowSection(section, on))))
+                    .push(settings_arrow(section)),
             );
         }
         for section in Section::ALL.iter().filter(|s| !self.prefs.sections.contains(s)) {
             sections = sections.push(
                 widget::Row::new()
+                    .spacing(4)
                     .align_y(Alignment::Center)
                     .push(text::body(section_name(*section)).width(Length::Fill))
-                    .push(widget::toggler(false).on_toggle(|on| Message::ShowSection(*section, on))),
+                    .push(widget::toggler(false).on_toggle(|on| Message::ShowSection(*section, on)))
+                    .push(settings_arrow(*section)),
             );
         }
         sections.into()
     }
 
-    /// Which cards show and where, then each card's own settings.
+    /// Which cards show and where; or, with one picked, its own settings.
     pub(super) fn edit_cards(&self) -> Element<'_, Message> {
+        let Some(section) = self.card_page else {
+            return group(T.cards, T.cards_hint, self.edit_sections());
+        };
+        let (description, settings) = match section {
+            Section::Weather => (T.weather_hint, self.weather_settings()),
+            Section::Clocks => (T.clocks_hint, self.clock_settings()),
+            _ => (T.on_panel_hint, switch(T.show_on_panel, self.prefs.usage_panel, Message::UsagePanel)),
+        };
+        widget::Column::new()
+            .spacing(12)
+            .push(
+                widget::Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(button::icon(icon::from_name("go-previous-symbolic")).padding(6).on_press(Message::CardPage(None)))
+                    .push(text::title4(section_name(section))),
+            )
+            .push(text::caption(description))
+            .push(settings)
+            .into()
+    }
+
+    /// The weather card's: where, what the line says, the hours and the days.
+    fn weather_settings(&self) -> Element<'_, Message> {
         let city = widget::text_input(T.city_auto, self.city_input.as_str())
             .on_input(Message::City)
             .on_submit(|_| Message::CitySubmit);
-        let count = |options: &[u8], now: u8, message: fn(u8) -> Message| {
-            options.iter().fold(widget::Row::new().spacing(4), |row, &n| {
-                row.push(choice(n.to_string(), n == now, message(n)))
-            })
-        };
         let mut weather = widget::Column::new()
             .spacing(10)
             .push(widget::Row::new().spacing(8).align_y(Alignment::Center).push(text::body(T.city)).push(city))
@@ -468,11 +491,89 @@ impl App {
                         .on_press(Message::PickPlace(place.clone())),
                 )
             }))
-            .push(switch(T.hourly, self.prefs.weather_hourly, Message::WeatherHourly));
-        if self.prefs.weather_hourly {
-            weather = weather.push(text::body(T.hours)).push(count(&[6, 12, 24], self.prefs.weather_hours, Message::WeatherHours));
+            ;
+        // A setting's name, then its choices, wrapped to the next line when they don't fit.
+        let pick = |name: &'static str, choices: Vec<Element<'static, Message>>| -> Element<'static, Message> {
+            widget::Column::new().spacing(6).push(text::body(name)).push(widget::flex_row(choices)).into()
+        };
+        let measures = |list: &[Measure], now: Measure, message: fn(Measure) -> Message| {
+            list.iter().map(|&m| choice(measure_name(m), m == now, message(m)).into()).collect::<Vec<_>>()
+        };
+        let p = &self.prefs;
+        weather = weather.push(pick(
+            T.weather_details,
+            Detail::ALL
+                .iter()
+                .map(|&d| {
+                    let on = p.weather_details.contains(&d);
+                    choice(detail_name(d), on, Message::WeatherDetail(d, !on)).into()
+                })
+                .collect(),
+        ));
+        weather = weather.push(switch(T.hourly, p.weather_hourly, Message::WeatherHourly));
+        if p.weather_hourly {
+            weather = weather
+                .push(pick(
+                    T.hours_look,
+                    [(HourStyle::Bar, T.style_bar), (HourStyle::Strip, T.style_strip)]
+                        .into_iter()
+                        .map(|(style, name)| choice(name, style == p.weather_style, Message::WeatherStyle(style)).into())
+                        .collect(),
+                ))
+                .push(pick(T.hours, [6u8, 12, 24, 48].iter().map(|&n| choice(n.to_string(), n == p.weather_hours, Message::WeatherHours(n)).into()).collect()))
+                .push(pick(
+                    T.hour_measure,
+                    measures(
+                        &[Measure::Off, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Humidity, Measure::Uv],
+                        p.weather_hour_measure,
+                        Message::HourMeasure,
+                    ),
+                ));
+            weather = match p.weather_style {
+                HourStyle::Strip => weather.push(switch(T.sun_times, p.weather_sun, Message::WeatherSun)),
+                HourStyle::Bar => weather
+                    .push(pick(
+                        T.bar_label,
+                        [(BarLabel::Icon, T.label_icon), (BarLabel::Name, T.label_name), (BarLabel::Off, T.off)]
+                            .into_iter()
+                            .map(|(label, name)| choice(name, label == p.weather_bar_label, Message::WeatherBarLabel(label)).into())
+                            .collect(),
+                    ))
+                    .push(pick(
+                        T.label_every,
+                        [1u8, 2, 3, 4, 6].iter().map(|&n| choice(n.to_string(), n == p.weather_label_every, Message::LabelEvery(n)).into()).collect(),
+                    ))
+                    .push(switch(T.bar_temperatures, p.weather_bar_temperatures, Message::BarTemperatures)),
+            };
         }
-        weather = weather.push(text::body(T.days)).push(count(&[3, 5, 7], self.prefs.weather_days, Message::WeatherDays));
+        weather = weather
+            .push(pick(T.days, [3u8, 5, 7].iter().map(|&n| choice(n.to_string(), n == p.weather_days, Message::WeatherDays(n)).into()).collect()))
+            .push(pick(
+                T.day_measure,
+                measures(
+                    &[Measure::Temperature, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Uv],
+                    p.weather_day_measure,
+                    Message::DayMeasure,
+                ),
+            ));
+        weather = weather.push(pick(
+            T.palette,
+            [(Palette::Theme, T.palette_theme), (Palette::Colorful, T.palette_colorful), (Palette::Accent, T.palette_accent)]
+                .into_iter()
+                .map(|(palette, name)| choice(name, palette == p.weather_palette, Message::WeatherPalette(palette)).into())
+                .collect(),
+        ));
+        if p.weather_day_measure == Measure::Temperature {
+            weather = weather.push(switch(T.now_dot, p.weather_now_dot, Message::NowDot));
+        }
+        weather
+            .push(switch(T.decimals, p.weather_decimals, Message::WeatherDecimals))
+            .push(switch(T.show_on_panel, p.weather_panel, Message::WeatherPanel))
+            .into()
+    }
+
+    /// The clocks card's: other places' time zones.
+    fn clock_settings(&self) -> Element<'_, Message> {
         let mut clocks = widget::Column::new().spacing(10);
         for (i, zone) in self.prefs.clocks.iter().enumerate() {
             clocks = clocks.push(
@@ -493,11 +594,38 @@ impl App {
                         .on_press(Message::AddClock(zone.clone())),
                 )
             }));
-        widget::Column::new()
-            .spacing(16)
-            .push(group(T.cards, T.cards_hint, self.edit_sections()))
-            .push(group(T.weather, T.weather_hint, weather.into()))
-            .push(group(T.section_clocks, T.clocks_hint, clocks.into()))
-            .into()
+        clocks.into()
+    }
+}
+
+/// An arrow to a card's own settings, for those that have some.
+fn settings_arrow(section: Section) -> Element<'static, Message> {
+    if matches!(section, Section::Weather | Section::Clocks | Section::Usage) {
+        button::icon(icon::from_name("go-next-symbolic")).on_press(Message::CardPage(Some(section))).into()
+    } else {
+        // As wide, so the togglers line up.
+        widget::space().width(Length::Fixed(32.0)).into()
+    }
+}
+
+fn measure_name(measure: Measure) -> &'static str {
+    match measure {
+        Measure::Off => T.off,
+        Measure::Temperature => T.measure_temperature,
+        Measure::Chance => T.measure_chance,
+        Measure::Amount => T.measure_amount,
+        Measure::Wind => T.wind,
+        Measure::Humidity => T.humidity,
+        Measure::Uv => T.uv_index,
+    }
+}
+
+fn detail_name(detail: Detail) -> &'static str {
+    match detail {
+        Detail::FeelsLike => T.feels_like,
+        Detail::Wind => T.wind,
+        Detail::Humidity => T.humidity,
+        Detail::Uv => T.uv_index,
+        Detail::Sun => T.sun_times,
     }
 }

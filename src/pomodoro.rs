@@ -47,6 +47,11 @@ impl Default for Pomodoro {
 }
 
 impl Pomodoro {
+    /// How far the phase is, 0 to 1.
+    pub fn done(&self, now: Instant) -> f32 {
+        1.0 - self.remaining(now).as_secs_f32() / self.phase.length().as_secs_f32()
+    }
+
     pub fn running(&self) -> bool {
         self.ends.is_some()
     }

@@ -19,6 +19,7 @@ mod keyboard;
 mod media;
 mod notifications;
 mod pomodoro;
+mod sky;
 mod services;
 mod style;
 mod swipe;

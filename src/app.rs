@@ -20,7 +20,7 @@ use crate::{
     agent,
     audio::{self, Audio},
     calendar::{self, Event},
-    config::{DARK, DND, Layout, PanelIcons, Prefs, Section, Spacing},
+    config::{BarLabel, DARK, DND, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing},
     icons,
     desktop,
     style,
@@ -29,6 +29,7 @@ use crate::{
     media::{self, Media},
     notifications::{self, Notification},
     pomodoro,
+    sky,
     updates,
     weather::{self, Weather},
     sys::{self, AccessPoint, BatteryState, Bluetooth, Network, Profiles, Source},
@@ -43,6 +44,14 @@ const WIDTH: f32 = 380.0;
 /// Between the popup's columns.
 const GAP: f32 = 24.0;
 const SLIDE: Duration = Duration::from_millis(220);
+/// ponytail: how long a Wi-Fi scan is shown as running, about what one takes;
+/// NetworkManager's LastScan changing would say when it really ends.
+const SCAN: Duration = Duration::from_secs(5);
+/// How long the cards move after the popup opens: then they stand still,
+/// costing nothing.
+const MOTION: Duration = Duration::from_secs(45);
+/// How long what comes in with the popup takes, with some to spare.
+const INTRO: Duration = Duration::from_millis(1100);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Tile {
@@ -331,6 +340,8 @@ pub struct App {
     /// The sound card's device list open: inputs (true) or outputs.
     picking: Option<bool>,
     edit_tab: EditTab,
+    /// The card whose own settings the Cards tab shows, instead of the list.
+    card_page: Option<Section>,
     /// The last read of the machine's load, what it showed, and the
     /// processor's recent past (0..1, oldest first).
     sample: Option<system::Sample>,
@@ -382,6 +393,28 @@ pub struct App {
     /// When the weather was last asked for, and which ask is the latest.
     weather_read: Option<Instant>,
     weather_asked: u64,
+    /// When the forecast last came into view, for its bars to grow in.
+    weather_shown: Instant,
+    /// The card last opened or closed, and when: it folds over a moment.
+    toggled: Option<(&'static str, Instant)>,
+    /// The refresh button last clicked, and when: it turns once.
+    spun: Option<(&'static str, Instant)>,
+    /// When the Wi-Fi was last asked to look for networks.
+    scanned: Option<Instant>,
+    /// The Bluetooth device being paired, and what went wrong with the last.
+    bt_pairing: Option<OwnedObjectPath>,
+    bt_error: Option<String>,
+    /// Whether we asked BlueZ to look for devices.
+    bt_looking: bool,
+    /// The notification that just came, and when: it slides in, and the bell
+    /// on the panel rings.
+    notified: Option<(u64, Instant)>,
+    /// The calendar's month last turned: forward or back, and when.
+    month_turned: Option<(bool, Instant)>,
+    /// When the page shown was gone to: it slides in.
+    paged: Instant,
+    /// The tile last clicked, and when: its icon wobbles for a moment.
+    tapped: Option<(Tile, Instant)>,
     /// The city being typed in the editor, the places matching it, and
     /// which search is the latest.
     city_input: String,
@@ -527,6 +560,8 @@ pub enum Message {
     ToggleMixer,
     Updates(usize),
     BtConnect(OwnedObjectPath, bool),
+    BtPair(OwnedObjectPath),
+    BtPaired(Result<(), String>),
     Profile(String),
     MediaControl(&'static str),
     Day(jiff::civil::Date),
@@ -605,6 +640,19 @@ pub enum Message {
     WeatherHourly(bool),
     WeatherHours(u8),
     WeatherDays(u8),
+    WeatherStyle(HourStyle),
+    HourMeasure(Measure),
+    WeatherSun(bool),
+    WeatherBarLabel(BarLabel),
+    LabelEvery(u8),
+    BarTemperatures(bool),
+    DayMeasure(Measure),
+    WeatherPalette(Palette),
+    NowDot(bool),
+    WeatherDecimals(bool),
+    WeatherDetail(Detail, bool),
+    Animate(bool),
+    CardPage(Option<Section>),
     /// To the next column, or (false) the one before.
     SectionColumn(Section, bool),
     ShowClock(bool),
@@ -1077,6 +1125,7 @@ impl App {
             tasks.push(self.update(Message::CheckWeather));
         }
         if let Some(device) = self.net.wifi_device.clone() {
+            self.scanned = Some(Instant::now());
             tasks.push(fire(async move { _ = sys::scan_wifi(device).await }));
         }
         tasks.push(cosmic::surface::surface_task(surface::action::app_popup(
@@ -1119,7 +1168,20 @@ impl App {
         Task::batch(tasks)
     }
 
+    /// Looking for Bluetooth devices started, or (if it runs) stopped.
+    fn discover(&mut self, on: bool) -> Option<app::Task<Message>> {
+        let adapter = self.bt.adapter.clone()?;
+        if on == self.bt_looking {
+            return None;
+        }
+        self.bt_looking = on;
+        Some(fire(async move { log("bluetooth", sys::bt_discover(adapter, on).await) }))
+    }
+
     fn close(&mut self) -> app::Task<Message> {
+        if let Some(stop) = self.discover(false) {
+            return Task::batch([stop, self.close()]);
+        }
         if self.page != Page::Password {
             self.page = Page::Main;
         }
@@ -1161,8 +1223,16 @@ impl App {
             // "82% (3:20)": the time left until empty, or full.
             let left = b.left.map_or(String::new(), |d| format!(" ({})", hours_minutes(d)));
             row = row
-                .push(icon::icon(icons::battery(b.percent, b.charging)).size(16))
-                .push(text::body(format!("{:.0}%{left}", b.percent)));
+                .push({
+                    // Charging: filling up to where it is, again and again. Low: fading in and out.
+                    let (fill, opacity) = match self.moving() {
+                        Some(t) if b.charging => (b.percent * (0.25 + 0.75 * (t * 0.6).fract() as f64).min(1.0), 1.0),
+                        Some(t) if b.percent <= 20.0 => (b.percent, 0.55 + 0.45 * (t * 3.0).sin().abs()),
+                        _ => (b.percent, 1.0),
+                    };
+                    icon::icon(icons::battery(fill, b.charging)).size(16).opacity(opacity)
+                })
+                .push(text::body(format!("{:.0}%{left}", b.percent * self.intro() as f64)));
         }
         // Mice, headsets, phones…: their charge, named on hover.
         for p in self.peripherals.iter().take(3) {
@@ -1205,7 +1275,12 @@ impl App {
             let mut row = widget::Row::new()
                 .spacing(8)
                 .align_y(Alignment::Center)
-                .push(button::icon(icon::from_name(name)).padding(6).on_press_maybe(mute))
+                .push(match name {
+                    // Drawn to the level: more waves the louder, longer rays the brighter.
+                    "laptop-symbolic" | "video-display-symbolic" if self.prefs.animate => drawn(sky::Level { level, sound: false, muted: false }, mute),
+                    name if name.starts_with("audio-volume") && self.prefs.animate => drawn(sky::Level { level, sound: true, muted: self.audio.muted }, mute),
+                    name => button::icon(icon::from_name(name)).padding(6).on_press_maybe(mute).into(),
+                })
                 .push(slider)
                 .push(percent(level));
             if let Some(page) = page {
@@ -1257,11 +1332,20 @@ impl App {
         let style = self.prefs.tile_style;
         let lit = view.on && style == crate::config::TileStyle::High;
         // Medium and low: the icon on a square of its own, lit at medium.
+        // Just clicked: the icon wobbles and swells, then settles.
+        let turn = match self.tapped {
+            Some((t, at)) if t == tile && self.prefs.animate && at.elapsed() < Duration::from_millis(500) => {
+                let p = at.elapsed().as_secs_f32() / 0.5;
+                (p * std::f32::consts::PI * 4.0).sin() * 0.45 * (1.0 - p)
+            }
+            _ => 0.0,
+        };
+        let turned = move |handle: icon::Handle, size: u16| icon::icon(handle).size(size).rotation(iced::Rotation::Floating(iced::Radians(turn)));
         let glyph = |handle: icon::Handle| -> Element<'_, Message> {
             if style == crate::config::TileStyle::High {
-                icon::icon(handle).size(20).into()
+                turned(handle, 20).into()
             } else {
-                container(icon::icon(handle).size(18))
+                container(turned(handle, 18))
                     .padding(7)
                     .class(style::icon_box(view.on && style == crate::config::TileStyle::Medium))
                     .into()
@@ -1362,10 +1446,15 @@ impl App {
         let islands = self.prefs.islands;
         let fit = self.columns();
         let mut columns: Vec<Vec<Element<'_, Message>>> = (0..fit).map(|_| Vec::new()).collect();
+        // The cards rise into place as the popup opens, one after another.
+        let since = self.prefs.animate.then(|| self.opened.elapsed().as_secs_f32());
         for &s in &self.prefs.sections {
             if let Some(part) = self.section(s) {
                 // A column past the screen's edge: into the last that fits.
-                columns[self.prefs.column(s).min(fit - 1)].push(shape(part, islands));
+                let column = &mut columns[self.prefs.column(s).min(fit - 1)];
+                let part = shape(part, islands);
+                let drop = since.map_or(0.0, |t| (1.0 - sky::ease(t - column.len() as f32 * 0.05, 0.45)) * 18.0);
+                column.push(if drop > 0.1 { container(part).padding([drop, 0.0, 0.0, 0.0]).into() } else { part });
             }
         }
         columns
@@ -1589,6 +1678,15 @@ impl App {
             .into()
     }
 
+}
+
+/// A slider's icon drawn to its level, as a button.
+fn drawn(level: sky::Level, press: Option<Message>) -> Element<'static, Message> {
+    button::custom(iced::widget::canvas(level).width(Length::Fixed(16.0)).height(Length::Fixed(16.0)))
+        .class(style::flat())
+        .padding(8)
+        .on_press_maybe(press)
+        .into()
 }
 
 /// The popup's own surface, for the layouts that draw it themselves.
@@ -1981,6 +2079,7 @@ impl cosmic::Application for App {
             stream_drag: None,
             picking: None,
             edit_tab: EditTab::Appearance,
+            card_page: None,
             sample: None,
             load: system::Load::default(),
             cpu_history: std::collections::VecDeque::new(),
@@ -2013,6 +2112,17 @@ impl cosmic::Application for App {
             weather: None,
             weather_read: None,
             weather_asked: 0,
+            weather_shown: Instant::now(),
+            toggled: None,
+            spun: None,
+            scanned: None,
+            bt_pairing: None,
+            bt_error: None,
+            bt_looking: false,
+            notified: None,
+            month_turned: None,
+            paged: Instant::now(),
+            tapped: None,
             city_input: String::new(),
             places: Vec::new(),
             city_search: 0,
@@ -2060,10 +2170,11 @@ impl cosmic::Application for App {
                         app.prefs.weather_open = true;
                         app.prefs.weather_hourly = true;
                     }
-                    "displays" | "network" | "keepawake" => {
+                    "displays" | "network" | "bluetooth-page" | "keepawake" => {
                         let page = match option {
                             "displays" => Page::Displays,
                             "network" => Page::Network,
+                            "bluetooth-page" => Page::Bluetooth,
                             _ => Page::KeepAwake,
                         };
                         tasks.push(run(async move {
@@ -2081,6 +2192,20 @@ impl cosmic::Application for App {
                         tasks.push(run(async {
                             tokio::time::sleep(Duration::from_secs(6)).await;
                             Message::Page(Page::Edit)
+                        }));
+                    }
+                    // "settings:weather": a card's own settings in the editor.
+                    other if other.starts_with("settings:") => {
+                        let name = &other["settings:".len()..];
+                        let Some(section) = Section::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(name)) else { continue };
+                        app.edit_tab = EditTab::Cards;
+                        tasks.push(run(async move {
+                            tokio::time::sleep(Duration::from_secs(6)).await;
+                            Message::Page(Page::Edit)
+                        }));
+                        tasks.push(run(async move {
+                            tokio::time::sleep(Duration::from_secs(7)).await;
+                            Message::CardPage(Some(section))
                         }));
                     }
                     // A card's name ("docker", "usage"): shown.
@@ -2137,7 +2262,15 @@ impl cosmic::Application for App {
                 }
             }
             Message::Page(page) => {
+                // Looking for Bluetooth devices only while their page shows:
+                // started or stopped, then the page gone to as ever.
+                if let Some(looking) = self.discover(page == Page::Bluetooth && self.bt.powered) {
+                    return Task::batch([looking, self.update(Message::Page(page))]);
+                }
+                self.bt_error = None;
                 self.page = page;
+                self.paged = Instant::now();
+                self.card_page = None;
                 self.show_qr = false;
                 self.confirming = None;
                 // The QR holds the password: only on its page.
@@ -2151,6 +2284,7 @@ impl cosmic::Application for App {
                 }
                 if page == Page::Wifi {
                     if let Some(device) = self.net.wifi_device.clone() {
+                        self.scanned = Some(Instant::now());
                         return fire(async move { _ = sys::scan_wifi(device).await });
                     }
                 }
@@ -2210,7 +2344,10 @@ impl cosmic::Application for App {
                 }
                 self.docker = stacks;
             }
-            Message::DockerRefresh => return run(async { Message::Docker(docker::stacks().await) }),
+            Message::DockerRefresh => {
+                self.spun = Some(("docker", Instant::now()));
+                return run(async { Message::Docker(docker::stacks().await) });
+            }
             Message::DockerStack(name) => {
                 if self.docker_open.contains(&name) {
                     self.docker_open.retain(|n| *n != name);
@@ -2248,7 +2385,10 @@ impl cosmic::Application for App {
                 self.usage_at = Some(Instant::now());
                 self.usage = providers;
             }
-            Message::UsageRefresh => return self.read_usage(),
+            Message::UsageRefresh => {
+                self.spun = Some(("usage", Instant::now()));
+                return self.read_usage();
+            }
             Message::Surface(action) => return cosmic::task::message(cosmic::Action::Surface(action)),
             Message::UsagePanel(on) => self.pref(|p| p.usage_panel = on),
             Message::SshHosts(hosts) => self.ssh_hosts = hosts,
@@ -2268,7 +2408,10 @@ impl cosmic::Application for App {
                 return self.close();
             }
             Message::Ports(ports) => self.ports = ports,
-            Message::PortsRefresh => return run(async { Message::Ports(dev::ports().await) }),
+            Message::PortsRefresh => {
+                self.spun = Some(("ports", Instant::now()));
+                return run(async { Message::Ports(dev::ports().await) });
+            }
             Message::PortsQuery(query) => self.ports_query = query.chars().filter(|c| !c.is_control()).take(32).collect(),
             // Only a list read the way it's now asked for.
             Message::Processes(memory, processes) => {
@@ -2317,6 +2460,7 @@ impl cosmic::Application for App {
                 }
             }
             Message::ServicesScope(user) => {
+                self.spun = Some(("services", Instant::now()));
                 self.services_user = user;
                 self.services = None;
                 self.services_error = None;
@@ -2540,7 +2684,16 @@ impl cosmic::Application for App {
             }
             Message::Bluetooth(bt) => {
                 self.bt = bt.unwrap_or_default();
-                return self.settled(Source::Bluetooth);
+                // Turned off: BlueZ stopped looking by itself. On, with its page open: look.
+                if !self.bt.powered {
+                    self.bt_looking = false;
+                }
+                let looking = self.discover(self.bt_looking || (self.page == Page::Bluetooth && self.popup.is_some() && self.bt.powered));
+                let settled = self.settled(Source::Bluetooth);
+                return match looking {
+                    Some(looking) => Task::batch([looking, settled]),
+                    None => settled,
+                };
             }
             Message::Battery(battery, peripherals) => {
                 self.battery = battery;
@@ -2582,7 +2735,10 @@ impl cosmic::Application for App {
                     self.events = events;
                 }
             }
-            Message::ToggleCalendar => self.pref(|p| p.calendar_open = !p.calendar_open),
+            Message::ToggleCalendar => {
+                self.toggled = Some(("calendar", Instant::now()));
+                self.pref(|p| p.calendar_open = !p.calendar_open);
+            }
             Message::CheckCamera if self.camera_checking => {}
             Message::CheckCamera => {
                 self.camera_checking = true;
@@ -2592,7 +2748,10 @@ impl cosmic::Application for App {
                 self.camera_checking = false;
                 self.camera = apps;
             }
-            Message::TileClick(tile) => return self.click(tile),
+            Message::TileClick(tile) => {
+                self.tapped = Some((tile, Instant::now()));
+                return self.click(tile);
+            }
             Message::Volume(level) => {
                 self.audio.volume = level;
                 self.adjusting = Some(Instant::now());
@@ -2604,6 +2763,7 @@ impl cosmic::Application for App {
                 return self.write(Slider::Mic, Some(level));
             }
             Message::Picking(inputs) => {
+                self.toggled = Some((if inputs { "inputs" } else { "outputs" }, Instant::now()));
                 self.picking = if self.picking == Some(inputs) { None } else { Some(inputs) };
             }
             Message::SetBrightness(level) => {
@@ -2652,6 +2812,9 @@ impl cosmic::Application for App {
                 // Only the latest answer (an older one may be another place's);
                 // a failed read keeps what was shown.
                 if asked == self.weather_asked && (weather.is_some() || self.weather.is_none()) {
+                    if self.weather.is_none() {
+                        self.weather_shown = Instant::now();
+                    }
                     self.weather = weather;
                 }
             }
@@ -2703,13 +2866,18 @@ impl cosmic::Application for App {
                 }
             }
             Message::WeatherPanel(on) => self.pref(|p| p.weather_panel = on),
-            Message::ToggleWeather => self.pref(|p| p.weather_open = !p.weather_open),
+            Message::ToggleWeather => {
+                self.weather_shown = Instant::now();
+                self.toggled = Some(("weather", Instant::now()));
+                self.pref(|p| p.weather_open = !p.weather_open);
+            }
             Message::Notification(event) => {
                 match event {
                     notifications::Event::New(mut n) => {
                         // Only a live one with the id is replaced: kept ones' ids are old.
                         self.notifications.retain(|old| old.restored || old.id != n.id);
                         n.key = self.next_key();
+                        self.notified = Some((n.key, Instant::now()));
                         self.notifications.insert(0, n);
                         self.notifications.truncate(50);
                     }
@@ -2755,15 +2923,20 @@ impl cosmic::Application for App {
                 self.notifications.extend(kept);
                 self.notifications.truncate(50);
             }
-            Message::ToggleNotifications => self.pref(|p| p.notifications_open = !p.notifications_open),
+            Message::ToggleNotifications => {
+                self.toggled = Some(("notifications", Instant::now()));
+                self.pref(|p| p.notifications_open = !p.notifications_open);
+            }
             Message::MoveSection(i, up) => {
                 if let Some(j) = self.neighbor(i, up) {
                     self.prefs.sections.swap(i, j);
                     self.prefs.save();
                 }
             }
+            Message::CardPage(section) => self.card_page = section,
             Message::EditTab(tab) => {
                 self.edit_tab = tab;
+                self.card_page = None;
                 if tab == EditTab::Tiles && self.suggestions.is_empty() {
                     return run(async { Message::Suggestions(Suggestion::installed().await) });
                 }
@@ -2990,6 +3163,23 @@ impl cosmic::Application for App {
             Message::WeatherHourly(on) => self.pref(|p| p.weather_hourly = on),
             Message::WeatherHours(n) => self.pref(|p| p.weather_hours = n),
             Message::WeatherDays(n) => self.pref(|p| p.weather_days = n),
+            Message::WeatherStyle(style) => self.pref(|p| p.weather_style = style),
+            Message::HourMeasure(m) => self.pref(|p| p.weather_hour_measure = m),
+            Message::WeatherSun(on) => self.pref(|p| p.weather_sun = on),
+            Message::WeatherBarLabel(label) => self.pref(|p| p.weather_bar_label = label),
+            Message::LabelEvery(n) => self.pref(|p| p.weather_label_every = n),
+            Message::BarTemperatures(on) => self.pref(|p| p.weather_bar_temperatures = on),
+            Message::DayMeasure(m) => self.pref(|p| p.weather_day_measure = m),
+            Message::WeatherPalette(palette) => self.pref(|p| p.weather_palette = palette),
+            Message::NowDot(on) => self.pref(|p| p.weather_now_dot = on),
+            Message::WeatherDecimals(on) => self.pref(|p| p.weather_decimals = on),
+            Message::Animate(on) => self.pref(|p| p.animate = on),
+            Message::WeatherDetail(detail, on) => self.pref(|p| {
+                p.weather_details.retain(|d| *d != detail);
+                if on {
+                    p.weather_details.push(detail);
+                }
+            }),
             Message::SetColumns(n) => self.pref(|p| p.columns = Some(n)),
             Message::SectionColumn(section, next) => {
                 let column = self.prefs.column(section);
@@ -3043,13 +3233,26 @@ impl cosmic::Application for App {
                 }
             }
             Message::StreamMute(index) => return fire(audio::toggle_stream_mute(index)),
-            Message::ToggleMixer => self.pref(|p| p.mixer_open = !p.mixer_open),
+            Message::ToggleMixer => {
+                self.toggled = Some(("mixer", Instant::now()));
+                self.pref(|p| p.mixer_open = !p.mixer_open);
+            }
             Message::CheckUpdates => return run(async { Message::Updates(updates::count().await) }),
             Message::Updates(count) => self.updates = count,
             Message::SetBluetooth(on) => {
                 if let Some(adapter) = self.bt.adapter.clone() {
                     return fire(async move { log("bluetooth", sys::set_bluetooth(adapter, on).await) });
                 }
+            }
+            Message::BtPair(device) => {
+                self.bt_error = None;
+                self.bt_pairing = Some(device.clone());
+                return run(async move { Message::BtPaired(sys::bt_pair(device).await.map_err(|e| e.to_string())) });
+            }
+            Message::BtPaired(result) => {
+                self.bt_pairing = None;
+                self.bt_error = result.err();
+                return self.refresh(Source::Bluetooth);
             }
             Message::BtConnect(device, connect) => {
                 return fire(async move { log("bluetooth", sys::bt_connect(device, connect).await) });
@@ -3073,6 +3276,7 @@ impl cosmic::Application for App {
             }
             Message::Today => return self.update(Message::Day(self.now.date())),
             Message::PrevMonth | Message::NextMonth => {
+                self.month_turned = Some((matches!(message, Message::NextMonth), Instant::now()));
                 let step = jiff::Span::new().months(if matches!(message, Message::PrevMonth) { -1 } else { 1 });
                 self.visible = self.visible.saturating_add(step);
                 return self.load_events();
@@ -3271,6 +3475,37 @@ impl cosmic::Application for App {
         if self.popup.is_some() && self.prefs.layout == Layout::Side && self.opened.elapsed() < SLIDE {
             subs.push(window::frames().map(|_| Message::Frame));
         }
+        // The cards moving: 15 frames a second, each the whole popup redrawn in
+        // software (about a fifth of a core), so only for a while after it opens,
+        // and for a forecast's bars growing in.
+        // The bell on the panel ringing at a new notification; a page sliding in.
+        if self.prefs.animate
+            && (self.notified.is_some_and(|(_, at)| at.elapsed() < INTRO) || (self.popup.is_some() && self.paged.elapsed() < INTRO))
+        {
+            subs.push(window::frames().map(|_| Message::Frame));
+        }
+        // The Bluetooth page's waves, while it looks for devices.
+        if self.popup.is_some() && self.page == Page::Bluetooth && self.prefs.animate && self.bt.discovering {
+            subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+        }
+        // The Wi-Fi page's waves, while it looks for networks.
+        if self.popup.is_some() && self.page == Page::Wifi && self.prefs.animate && self.scanned.is_some_and(|at| at.elapsed() < SCAN) {
+            subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+        }
+        if self.popup.is_some() && self.page == Page::Main && self.prefs.animate {
+            // What comes in (cards rising, bars growing) at the screen's own rate,
+            // or it stutters; what drifts after, slowly.
+            if self.opened.elapsed() < INTRO || self.weather_shown.elapsed() < INTRO || self.toggled.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.tapped.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.spun.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.month_turned.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || (self.usage_reading && self.prefs.sections.contains(&Section::Usage))
+            {
+                subs.push(window::frames().map(|_| Message::Frame));
+            } else if self.opened.elapsed() < MOTION {
+                subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+            }
+        }
         Subscription::batch(subs)
     }
 
@@ -3289,7 +3524,22 @@ impl cosmic::Application for App {
         // Do not disturb: no bell either; they still wait in the center.
         if !self.notifications.is_empty() && !self.dnd {
             let text = format!("{}: {}", T.notifications, self.notifications.len());
-            icons.push(tip(icon("notification-new-symbolic", Shade::Plain), text));
+            // Ringing for a moment when one comes.
+            let ring = match self.notified {
+                Some((_, at)) if self.prefs.animate && at.elapsed() < Duration::from_millis(900) => {
+                    let p = at.elapsed().as_secs_f32() / 0.9;
+                    (p * std::f32::consts::PI * 6.0).sin() * 0.45 * (1.0 - p)
+                }
+                _ => 0.0,
+            };
+            let bell: Element<'static, Message> = icon::icon(named("notification-new-symbolic"))
+                .size(size)
+                .rotation(iced::Rotation::Floating(iced::Radians(ring)))
+                .class(theme::Svg::Custom(std::rc::Rc::new(|theme| iced::widget::svg::Style {
+                    color: Some(theme.cosmic().background(theme.transparent).on.into()),
+                })))
+                .into();
+            icons.push(tip(bell, text));
         }
         if !self.camera.is_empty() {
             icons.push(tip(icon("camera-web-symbolic", Shade::Plain), i18n::using("filming", &self.camera)));
@@ -3409,7 +3659,9 @@ impl cosmic::Application for App {
         let content = if main {
             self.main_page()
         } else {
-            container(self.sub_page()).padding(14).into()
+            // Sliding in from the side it's gone to.
+            let slide = if self.prefs.animate { (1.0 - sky::ease(self.paged.elapsed().as_secs_f32(), 0.25)) * 36.0 } else { 0.0 };
+            container(self.sub_page()).padding([14.0, 14.0, 14.0, 14.0 + slide]).clip(true).into()
         };
         let body: Element<'_, Message> = if self.prefs.islands && self.page == Page::Main {
             swipe(widget::scrollable(content)).into()

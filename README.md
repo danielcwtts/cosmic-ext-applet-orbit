@@ -114,12 +114,21 @@ and Workspaces — and **tiles of your own**.
   time. Events come from the calendars synced to the system (Evolution Data
   Server, filled by GNOME Online Accounts: Google, Microsoft 365, Nextcloud,
   CalDAV…), repeating events included.
-- **Weather**: now (temperature, feels like, wind), the next 6, 12 or 24
-  hours (five at a time, scrolled sideways: temperature, chance and amount
-  of rain or snow, wind) and 3, 5 or 7 days ahead, from
-  [Open-Meteo](https://open-meteo.com) — free, no account. Your city, picked
-  with suggestions as you type, or your time zone's. Fahrenheit where the
-  region uses it; can show on the panel too.
+- **Weather**: now (temperature, and your pick of feels like, wind,
+  humidity, UV index, sunrise and sunset), the next 6 to 48 hours and 3, 5
+  or 7 days, from [Open-Meteo](https://open-meteo.com) — free, no account.
+  - The hours as one bar colored by the weather, after
+    [lovelace-hourly-weather](https://github.com/decompil3d/lovelace-hourly-weather)
+    (icons or names in it, a label every 1–6 hours), or in columns, after
+    [clock-weather-card](https://github.com/pkissling/clock-weather-card)'s
+    strip (now first, sunrise and sunset between); under them the chance or
+    amount of rain, wind, humidity or UV.
+  - The days in rows after clock-weather-card's list: each day's low to high
+    on one scale, a dot at the temperature now; or the day's rain, wind or UV.
+  - In shades of your COSMIC accent color, in the cards' own colors, or
+    the days' bars plainly in the accent.
+  - Your city, picked with suggestions as you type, or your time zone's.
+    Fahrenheit where the region uses it; can show on the panel too.
 - **Notifications**: as COSMIC shows them, newest first, kept after their
   popups go and across restarts (for a week, readable only by you; ones
   their apps mark transient are never saved). Click one to open it, dismiss
@@ -434,8 +443,9 @@ Options:
   `clocks`, `notes`, `docker` (its first stack open), `services`, `ssh`,
   `ports`, `vms`, `usage`;
   `find:<text>` searches the services card for that
-- a page: `displays`, `network`, `keepawake`; the editor on a tab:
-  `appearance`, `panel`, `tiles`, `cards`
+- a page: `displays`, `network`, `bluetooth-page`, `keepawake`; the editor on a tab:
+  `appearance`, `panel`, `tiles`, `cards`; a card's own settings:
+  `settings:weather`, `settings:clocks`, `settings:usage`
 - `user`: your name and picture in the header
 
 ### Releasing

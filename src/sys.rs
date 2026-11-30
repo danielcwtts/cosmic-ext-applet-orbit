@@ -387,7 +387,12 @@ pub async fn connect(saved: OwnedObjectPath) -> zbus::Result<()> {
 pub struct Bluetooth {
     pub adapter: Option<OwnedObjectPath>,
     pub powered: bool,
+    /// Looking for devices near.
+    pub discovering: bool,
+    /// Paired ones.
     pub devices: Vec<BtDevice>,
+    /// Others found near, with a name to tell them by.
+    pub found: Vec<BtDevice>,
 }
 
 #[derive(Debug, Clone)]
@@ -425,13 +430,16 @@ pub async fn bluetooth() -> zbus::Result<Bluetooth> {
             if bt.adapter.is_none() {
                 bt.adapter = Some(path.clone());
                 bt.powered = flag(adapter, "Powered");
+                bt.discovering = flag(adapter, "Discovering");
             }
         }
         if let Some(device) = ifaces.get("org.bluez.Device1") {
-            if !flag(device, "Paired") {
+            let paired = flag(device, "Paired");
+            // Unpaired and nameless: a bare address, of no use to pick from.
+            if !paired && string(device, "Name").is_none() {
                 continue;
             }
-            bt.devices.push(BtDevice {
+            (if paired { &mut bt.devices } else { &mut bt.found }).push(BtDevice {
                 path: path.clone(),
                 name: string(device, "Alias").or_else(|| string(device, "Name")).unwrap_or_default(),
                 icon: string(device, "Icon").unwrap_or_else(|| "bluetooth".into()),
@@ -444,6 +452,7 @@ pub async fn bluetooth() -> zbus::Result<Bluetooth> {
         }
     }
     bt.devices.sort_by_key(|d| (!d.connected, d.name.to_lowercase()));
+    bt.found.sort_by_key(|d| d.name.to_lowercase());
     Ok(bt)
 }
 
@@ -468,6 +477,23 @@ async fn set_property(
 pub async fn set_bluetooth(adapter: OwnedObjectPath, on: bool) -> zbus::Result<()> {
     let conn = crate::bus::system().await?;
     set_property(&conn, "org.bluez", &adapter, "org.bluez.Adapter1", "Powered", on.into()).await
+}
+
+/// Looking for devices near started or stopped. BlueZ counts it per
+/// client: ours stops when we say so, or when Orbit goes.
+pub async fn bt_discover(adapter: OwnedObjectPath, on: bool) -> zbus::Result<()> {
+    let conn = crate::bus::system().await?;
+    let method = if on { "StartDiscovery" } else { "StopDiscovery" };
+    conn.call_method(Some("org.bluez"), &adapter, Some("org.bluez.Adapter1"), method, &()).await.map(drop)
+}
+
+/// A found device paired, trusted (so it comes back by itself) and
+/// connected. One that asks for a code needs the desktop's pairing agent.
+pub async fn bt_pair(device: OwnedObjectPath) -> zbus::Result<()> {
+    let conn = crate::bus::system().await?;
+    conn.call_method(Some("org.bluez"), &device, Some("org.bluez.Device1"), "Pair", &()).await?;
+    set_property(&conn, "org.bluez", &device, "org.bluez.Device1", "Trusted", true.into()).await?;
+    conn.call_method(Some("org.bluez"), &device, Some("org.bluez.Device1"), "Connect", &()).await.map(drop)
 }
 
 pub async fn bt_connect(device: OwnedObjectPath, connect: bool) -> zbus::Result<()> {

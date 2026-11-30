@@ -1,0 +1,486 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The weather drawn moving: its icons, and the weather card's backdrop (sun
+//! rays, stars, drifting clouds, rain, snow, lightning). Each is drawn for
+//! the time `t`, in seconds; the card redraws them while the popup is open.
+
+use std::f32::consts::{PI, TAU};
+
+use cosmic::iced::{
+    Color, Point, Radians, Rectangle, Renderer, Size, mouse,
+    widget::canvas::{self, Frame, Geometry, LineCap, Path, Stroke, path::Arc},
+};
+
+use crate::weather::Condition;
+
+/// A weather icon, drawn on a 16 by 16 grid in the text's color, its sun,
+/// rain and lightning in the accent; or all of it in `color`.
+pub struct Glyph {
+    pub condition: Condition,
+    pub day: bool,
+    pub t: f32,
+    pub color: Option<Color>,
+}
+
+/// What moves behind the weather's head: the weather now, faintly.
+pub struct Backdrop {
+    pub condition: Condition,
+    pub day: bool,
+    pub t: f32,
+}
+
+/// `c` at `a` of its opacity. Kept within 0 to 1: the software renderer
+/// panics on a color outside it.
+fn faded(c: Color, a: f32) -> Color {
+    Color { a: (c.a * a).clamp(0.0, 1.0), ..c }
+}
+
+/// A number from 0 to 1 that looks random, the same for the same `i`.
+fn hash(i: u32) -> f32 {
+    let mut x = i.wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x & 0xFFFF) as f32 / 65535.0
+}
+
+fn stroke(color: Color, width: f32) -> Stroke<'static> {
+    Stroke::default().with_color(color).with_width(width).with_line_cap(LineCap::Round)
+}
+
+/// A cloud standing on (x, y), its middle, about `w` wide.
+fn cloud(frame: &mut Frame, x: f32, y: f32, w: f32, color: Color) {
+    let r = w / 3.6;
+    let path = Path::new(|b| {
+        b.circle(Point::new(x - r * 0.9, y - r * 0.8), r * 0.8);
+        b.circle(Point::new(x + r * 0.2, y - r * 1.25), r * 1.15);
+        b.circle(Point::new(x + r * 1.15, y - r * 0.75), r * 0.75);
+        b.rounded_rectangle(Point::new(x - r * 1.7, y - r), Size::new(r * 3.6, r), (r / 2.0).into());
+    });
+    frame.fill(&path, color);
+}
+
+/// A sun, its rays slowly turning.
+fn sun(frame: &mut Frame, c: Point, r: f32, t: f32, color: Color) {
+    frame.fill(&Path::circle(c, r), color);
+    for i in 0..8 {
+        let (sin, cos) = (i as f32 * TAU / 8.0 + t * 0.4).sin_cos();
+        let ray = Path::line(Point::new(c.x + cos * r * 1.5, c.y + sin * r * 1.5), Point::new(c.x + cos * r * 2.1, c.y + sin * r * 2.1));
+        frame.stroke(&ray, stroke(color, r * 0.32));
+    }
+}
+
+/// A crescent moon, open to the right.
+fn moon(frame: &mut Frame, c: Point, r: f32, color: Color) {
+    let path = Path::new(|b| {
+        b.arc(Arc { center: c, radius: r, start_angle: Radians(PI / 2.0), end_angle: Radians(PI * 1.5) });
+        b.quadratic_curve_to(Point::new(c.x - r * 0.9, c.y), Point::new(c.x, c.y + r));
+        b.close();
+    });
+    frame.fill(&path, color);
+}
+
+/// A lightning bolt from (x, y) down, `h` tall.
+fn bolt(frame: &mut Frame, x: f32, y: f32, h: f32, color: Color) {
+    let u = h / 6.0;
+    let path = Path::new(|b| {
+        b.move_to(Point::new(x + u, y));
+        b.line_to(Point::new(x - u * 1.2, y + u * 3.4));
+        b.line_to(Point::new(x + u * 0.2, y + u * 3.4));
+        b.line_to(Point::new(x - u * 0.8, y + h));
+        b.line_to(Point::new(x + u * 1.6, y + u * 2.4));
+        b.line_to(Point::new(x + u * 0.2, y + u * 2.4));
+        b.close();
+    });
+    frame.fill(&path, color);
+}
+
+/// Whether lightning flashes at `t`: twice, quickly, every few seconds.
+fn flashing(t: f32, every: f32) -> bool {
+    let f = (t / every).fract() * every;
+    f < 0.12 || (0.22..0.3).contains(&f)
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Glyph {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let cosmic = theme.cosmic();
+        let (fg, warm) = match self.color {
+            Some(c) => (c, c),
+            None => (cosmic.on_bg_color().into(), cosmic.accent_color().into()),
+        };
+        let mut frame = Frame::new(renderer, bounds.size());
+        frame.scale(bounds.width.min(bounds.height) / 16.0);
+        let t = self.t;
+        let bob = (t * 1.6).sin() * 0.4;
+        let falling = |frame: &mut Frame, drops: u32, speed: f32, color: Color| {
+            for i in 0..drops {
+                let p = (t * speed + i as f32 / drops as f32).fract();
+                let x = 4.5 + i as f32 * 7.0 / drops.max(2) as f32 * 1.5;
+                let y = 10.0 + p * 4.0;
+                frame.stroke(&Path::line(Point::new(x, y), Point::new(x - 0.5, y + 1.6)), stroke(faded(color, 1.0 - p * 0.8), 1.2));
+            }
+        };
+        match (self.condition, self.day) {
+            (Condition::Clear, true) => sun(&mut frame, Point::new(8.0, 8.0), 3.2, t, warm),
+            (Condition::Clear, false) => moon(&mut frame, Point::new(8.5, 8.0 + bob), 5.2, fg),
+            (Condition::PartlyCloudy, day) => {
+                if day {
+                    sun(&mut frame, Point::new(5.5, 5.5), 2.2, t, warm);
+                } else {
+                    moon(&mut frame, Point::new(6.0, 5.0 + bob * 0.5), 3.4, faded(fg, 0.7));
+                }
+                cloud(&mut frame, 9.3 + bob, 14.5, 12.0, fg);
+            }
+            (Condition::Cloudy, _) => {
+                cloud(&mut frame, 10.5 - bob, 9.5, 9.5, faded(fg, 0.5));
+                cloud(&mut frame, 7.5 + bob, 14.5, 13.0, fg);
+            }
+            (Condition::Fog, _) => {
+                for i in 0..4 {
+                    let y = 3.5 + i as f32 * 3.0;
+                    let dx = (t * 1.2 + i as f32 * 1.7).sin() * 1.2;
+                    let short = if i % 2 == 1 { 3.0 } else { 0.0 };
+                    frame.stroke(&Path::line(Point::new(2.0 + dx, y), Point::new(14.0 + dx - short, y)), stroke(fg, 1.5));
+                }
+            }
+            (Condition::Drizzle, _) => {
+                cloud(&mut frame, 8.0, 10.0, 13.5, fg);
+                falling(&mut frame, 2, 0.8, warm);
+            }
+            (Condition::Rain, _) => {
+                cloud(&mut frame, 8.0, 10.0, 13.5, fg);
+                falling(&mut frame, 3, 1.3, warm);
+            }
+            (Condition::Storm, _) => {
+                cloud(&mut frame, 8.0, 9.5, 13.5, fg);
+                falling(&mut frame, 2, 1.6, faded(fg, 0.7));
+                bolt(&mut frame, 8.5, 8.5, 7.0, faded(warm, if flashing(t, 3.0) { 1.0 } else { 0.55 }));
+            }
+            (Condition::Snow, _) => {
+                cloud(&mut frame, 8.0, 10.0, 13.5, fg);
+                for i in 0..3 {
+                    let p = (t * 0.45 + i as f32 / 3.0).fract();
+                    let x = 5.0 + i as f32 * 3.0 + (t * 2.0 + i as f32).sin() * 0.6;
+                    frame.fill(&Path::circle(Point::new(x, 10.6 + p * 4.6), 0.8), faded(fg, 1.0 - p * 0.7));
+                }
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Backdrop {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let cosmic = theme.cosmic();
+        let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
+        let (w, h, t) = (bounds.width, bounds.height, self.t);
+        let mut frame = Frame::new(renderer, bounds.size());
+        // Where the weather's icon is.
+        let icon = Point::new(34.0, h / 2.0);
+        let glow = |frame: &mut Frame, rays: bool| {
+            for k in 0..4 {
+                frame.fill(&Path::circle(icon, 24.0 + k as f32 * 14.0), faded(accent, 0.06));
+            }
+            if rays {
+                for i in 0..12 {
+                    let (sin, cos) = (i as f32 * TAU / 12.0 + t * 0.12).sin_cos();
+                    let ray = Path::line(Point::new(icon.x + cos * 36.0, icon.y + sin * 36.0), Point::new(icon.x + cos * 110.0, icon.y + sin * 110.0));
+                    frame.stroke(&ray, stroke(faded(accent, 0.08), 4.0));
+                }
+            }
+        };
+        let stars = |frame: &mut Frame| {
+            for i in 0..26 {
+                let twinkle = 0.5 + 0.5 * (t * (0.8 + hash(i + 200) * 2.0) + i as f32).sin();
+                let at = Point::new(hash(i) * w, hash(i + 100) * h);
+                frame.fill(&Path::circle(at, 0.6 + hash(i + 300) * 0.9), faded(fg, 0.12 + 0.4 * twinkle));
+            }
+        };
+        let clouds = |frame: &mut Frame, alpha: f32| {
+            for i in 0..4 {
+                let width = 80.0 + hash(i + 7) * 50.0;
+                let span = w + width;
+                let x = (hash(i + 11) * span + t * (5.0 + i as f32 * 3.0)) % span - width / 2.0;
+                cloud(frame, x, h * (0.45 + hash(i + 13) * 0.5) + width * 0.1, width, faded(fg, alpha));
+            }
+        };
+        let rain = |frame: &mut Frame, drops: u32, speed: f32| {
+            for i in 0..drops {
+                let fall = speed * (0.8 + hash(i + 50) * 0.4);
+                let y = ((t * fall / (h + 20.0)) + hash(i + 60)).fract() * (h + 20.0) - 10.0;
+                let x = hash(i) * (w + 30.0) - y * 0.25;
+                frame.stroke(&Path::line(Point::new(x, y), Point::new(x - 2.5, y + 10.0)), stroke(faded(fg, 0.16), 1.2));
+            }
+        };
+        match (self.condition, self.day) {
+            (Condition::Clear, true) => glow(&mut frame, true),
+            (Condition::Clear, false) => stars(&mut frame),
+            (Condition::PartlyCloudy, true) => {
+                glow(&mut frame, false);
+                clouds(&mut frame, 0.06);
+            }
+            (Condition::PartlyCloudy, false) => {
+                stars(&mut frame);
+                clouds(&mut frame, 0.06);
+            }
+            (Condition::Cloudy, _) => clouds(&mut frame, 0.08),
+            (Condition::Fog, _) => {
+                for i in 0..5 {
+                    let y = h * (0.15 + i as f32 * 0.18);
+                    let dx = (t * 0.3 + i as f32 * 1.3).sin() * 30.0;
+                    frame.stroke(&Path::line(Point::new(-20.0 + dx, y), Point::new(w * 0.8 + dx, y)), stroke(faded(fg, 0.07), 7.0));
+                }
+            }
+            (Condition::Drizzle, _) => rain(&mut frame, 14, 60.0),
+            (Condition::Rain, _) => rain(&mut frame, 30, 110.0),
+            (Condition::Storm, _) => {
+                if flashing(t, 5.0) {
+                    frame.fill_rectangle(Point::ORIGIN, bounds.size(), faded(accent, 0.16));
+                }
+                rain(&mut frame, 36, 140.0);
+            }
+            (Condition::Snow, _) => {
+                for i in 0..28 {
+                    let fall = 10.0 + hash(i + 50) * 10.0;
+                    let y = ((t * fall / (h + 10.0)) + hash(i + 60)).fract() * (h + 10.0) - 5.0;
+                    let x = hash(i) * w + (t * 0.8 + i as f32).sin() * 6.0;
+                    frame.fill(&Path::circle(Point::new(x, y), 1.0 + hash(i + 70) * 1.3), faded(fg, 0.3));
+                }
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A card's arrow: pointing down, turned by `turn` (0 to 1) to point up.
+pub struct Chevron {
+    pub turn: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Chevron {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        frame.translate(cosmic::iced::Vector::new(bounds.width / 2.0, bounds.height / 2.0));
+        frame.rotate(self.turn * PI);
+        let arrow = Path::new(|b| {
+            b.move_to(Point::new(-4.5, -2.2));
+            b.line_to(Point::new(0.0, 2.3));
+            b.line_to(Point::new(4.5, -2.2));
+        });
+        frame.stroke(&arrow, stroke(theme.cosmic().on_bg_color().into(), 1.8));
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A clock's face with its hands at a time: the seconds' in the accent.
+pub struct Dial {
+    pub hour: f32,
+    pub minute: f32,
+    pub second: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Dial {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let cosmic = theme.cosmic();
+        let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
+        let mut frame = Frame::new(renderer, bounds.size());
+        let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 1.0;
+        frame.stroke(&Path::circle(c, r), stroke(faded(fg, 0.35), 1.2));
+        for i in 0..4 {
+            let (sin, cos) = (i as f32 * TAU / 4.0).sin_cos();
+            frame.fill(&Path::circle(Point::new(c.x + cos * r * 0.78, c.y + sin * r * 0.78), 0.8), faded(fg, 0.5));
+        }
+        // Turns from 12 o'clock, clockwise.
+        let mut hand = |turns: f32, length: f32, color: Color, width: f32| {
+            let (sin, cos) = (turns * TAU - PI / 2.0).sin_cos();
+            frame.stroke(&Path::line(c, Point::new(c.x + cos * r * length, c.y + sin * r * length)), stroke(color, width));
+        };
+        let minutes = self.minute + self.second / 60.0;
+        hand((self.hour % 12.0 + minutes / 60.0) / 12.0, 0.5, fg, 2.0);
+        hand(minutes / 60.0, 0.75, fg, 1.5);
+        hand(self.second / 60.0, 0.82, accent, 1.0);
+        frame.fill(&Path::circle(c, 1.4), accent);
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Wi-Fi's waves lighting up outwards in turn, in the accent: looking for
+/// networks.
+pub struct Waves {
+    pub t: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Waves {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let accent: Color = theme.cosmic().accent_color().into();
+        let mut frame = Frame::new(renderer, bounds.size());
+        let c = Point::new(bounds.width / 2.0, bounds.height - 2.0);
+        frame.fill(&Path::circle(c, 1.8), accent);
+        for i in 0..3 {
+            // Each wave brightest as the beat passes it.
+            let lit = 1.0 - (self.t * 1.6 - i as f32 / 3.0).rem_euclid(1.0);
+            let arc = Path::new(|b| {
+                b.arc(Arc { center: c, radius: 5.5 + i as f32 * 5.0, start_angle: Radians(PI * 1.25), end_angle: Radians(PI * 1.75) });
+            });
+            frame.stroke(&arc, stroke(faded(accent, 0.2 + 0.8 * lit), 2.0));
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// Levels (0 to 1) over time as a filled line, the newest at the right,
+/// `grow` of their height.
+pub struct Curve {
+    pub values: Vec<f32>,
+    pub grow: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Curve {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let accent: Color = theme.cosmic().accent_color().into();
+        let mut frame = Frame::new(renderer, bounds.size());
+        let (w, h) = (bounds.width, bounds.height);
+        if self.values.len() < 2 {
+            return vec![frame.into_geometry()];
+        }
+        // As many steps as the card keeps levels: fewer start from the right.
+        let step = w / 39.0;
+        let first = w - step * (self.values.len() - 1) as f32;
+        let at = |i: usize| Point::new(first + step * i as f32, h - 1.0 - (h - 3.0) * self.values[i].clamp(0.0, 1.0) * self.grow);
+        // Smooth: through the middles, bent at the levels.
+        let trace = |b: &mut canvas::path::Builder| {
+            b.move_to(at(0));
+            for i in 1..self.values.len() {
+                let (p, q) = (at(i - 1), at(i));
+                b.quadratic_curve_to(p, Point::new((p.x + q.x) / 2.0, (p.y + q.y) / 2.0));
+            }
+            b.line_to(at(self.values.len() - 1));
+        };
+        let area = Path::new(|b| {
+            trace(b);
+            b.line_to(Point::new(w, h));
+            b.line_to(Point::new(first, h));
+            b.close();
+        });
+        frame.fill(&area, faded(accent, 0.22));
+        frame.stroke(&Path::new(trace), stroke(accent, 1.6));
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A slider's icon, drawn to its level: a speaker with as many waves as it's
+/// loud (crossed out when muted), or a sun with rays as long as it's bright.
+pub struct Level {
+    pub level: f32,
+    pub sound: bool,
+    pub muted: bool,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Level {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let fg: Color = theme.cosmic().on_bg_color().into();
+        let mut frame = Frame::new(renderer, bounds.size());
+        frame.scale(bounds.width.min(bounds.height) / 16.0);
+        let level = self.level.clamp(0.0, 1.0);
+        if self.sound {
+            let body = Path::new(|b| {
+                b.move_to(Point::new(1.5, 6.0));
+                b.line_to(Point::new(4.0, 6.0));
+                b.line_to(Point::new(7.5, 3.0));
+                b.line_to(Point::new(7.5, 13.0));
+                b.line_to(Point::new(4.0, 10.0));
+                b.line_to(Point::new(1.5, 10.0));
+                b.close();
+            });
+            frame.fill(&body, fg);
+            if self.muted {
+                frame.stroke(&Path::line(Point::new(10.0, 6.0), Point::new(14.0, 10.0)), stroke(fg, 1.4));
+                frame.stroke(&Path::line(Point::new(14.0, 6.0), Point::new(10.0, 10.0)), stroke(fg, 1.4));
+            } else {
+                // Each wave comes in over its third of the way up.
+                for i in 0..3 {
+                    let lit = ((level - i as f32 / 3.0) * 3.0).clamp(0.0, 1.0);
+                    let wave = Path::new(|b| {
+                        b.arc(Arc { center: Point::new(7.5, 8.0), radius: 2.6 + i as f32 * 2.2, start_angle: Radians(-PI / 4.0), end_angle: Radians(PI / 4.0) });
+                    });
+                    frame.stroke(&wave, stroke(faded(fg, 0.18 + 0.82 * lit), 1.3));
+                }
+            }
+        } else {
+            let c = Point::new(8.0, 8.0);
+            frame.fill(&Path::circle(c, 2.2 + level * 1.0), fg);
+            for i in 0..8 {
+                let (sin, cos) = (i as f32 * TAU / 8.0).sin_cos();
+                let (from, to) = (4.6, 5.0 + level * 2.6);
+                frame.stroke(&Path::line(Point::new(c.x + cos * from, c.y + sin * from), Point::new(c.x + cos * to, c.y + sin * to)), stroke(fg, 1.2));
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A ring filled as far as `done` (0 to 1), in the accent: a timer's.
+pub struct Ring {
+    pub done: f32,
+    pub pulse: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Ring {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let cosmic = theme.cosmic();
+        let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
+        let mut frame = Frame::new(renderer, bounds.size());
+        let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0 - 2.0;
+        frame.stroke(&Path::circle(c, r), stroke(faded(fg, 0.18), 2.5));
+        let done = self.done.clamp(0.0, 1.0);
+        if done > 0.0 {
+            let arc = Path::new(|b| {
+                b.arc(Arc { center: c, radius: r, start_angle: Radians(-PI / 2.0), end_angle: Radians(-PI / 2.0 + TAU * done) });
+            });
+            frame.stroke(&arc, stroke(accent, 2.5));
+        }
+        frame.fill(&Path::circle(c, 1.5 + self.pulse), accent);
+        vec![frame.into_geometry()]
+    }
+}
+
+/// From 0 to 1 over `seconds`, fast then slow.
+pub fn ease(elapsed: f32, seconds: f32) -> f32 {
+    let x = (elapsed / seconds).clamp(0.0, 1.0);
+    1.0 - (1.0 - x).powi(3)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eases_and_hashes() {
+        assert_eq!((ease(0.0, 1.0), ease(2.0, 1.0)), (0.0, 1.0));
+        assert!(ease(0.5, 1.0) > 0.5);
+        assert!((0..1000).map(hash).all(|v| (0.0..=1.0).contains(&v)));
+        assert_ne!(hash(1), hash(2));
+        assert!(flashing(0.05, 5.0) && !flashing(1.0, 5.0));
+        // Never past opaque, whatever it's asked: tiny-skia panics on that.
+        assert_eq!(faded(Color::WHITE, 1.7).a, 1.0);
+        assert_eq!(faded(Color::WHITE, -0.3).a, 0.0);
+    }
+}
