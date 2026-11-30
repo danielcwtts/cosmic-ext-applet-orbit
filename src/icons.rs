@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Icons drawn here rather than looked up: the icon theme lacks some
-//! (dark style, keep awake, power profiles), and its battery reads poorly at
-//! panel size. Symbolic: drawn in one color, which the theme then tints.
+//! (dark style, keep awake, power profiles). Symbolic: drawn in one color,
+//! which the theme then tints. The battery is COSMIC's own, looked up.
 
 use cosmic::widget::icon;
 
@@ -41,24 +41,16 @@ pub fn meter(session: f32, weekly: f32) -> icon::Handle {
     svg(&format!("{}{}", bar(3.0, session), bar(9.0, weekly)))
 }
 
-/// A battery filled as charged; while charging, a bolt with a clear gap
-/// around it, which reads on a full battery and an empty one alike.
-pub fn battery(percent: f64, charging: bool) -> icon::Handle {
-    const BOLT: &str = "M8.6 3.6 4.2 8.7h2.9l-1 3.9 4.6-5.6H7.7z";
-    // The inside spans x 2.6..13.1.
-    let fill = (percent.clamp(0.0, 100.0) / 100.0 * 10.5).max(1.0);
-    let shape = format!(
-        r#"<path fill-rule="evenodd" d="M2 3.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H2A1.5 1.5 0 0 1 .5 11V5A1.5 1.5 0 0 1 2 3.5zm0 1.3a.2.2 0 0 0-.2.2v6c0 .1.1.2.2.2h11a.2.2 0 0 0 .2-.2V5a.2.2 0 0 0-.2-.2z"/><rect x="15" y="6.2" width="1" height="3.6" rx=".5"/><rect x="2.6" y="5.6" width="{fill:.2}" height="4.8" rx=".6"/>"#
-    );
-    if !charging {
-        return svg(&shape);
-    }
-    svg_with(
-        &format!(
-            r##"<defs><mask id="gap"><rect width="16" height="16" fill="#fff"/><path d="{BOLT}" fill="#000" stroke="black" stroke-width="1.8" stroke-linejoin="round"/></mask></defs>"##
-        ),
-        &format!(r#"<g mask="url(#gap)">{shape}</g><path d="{BOLT}"/>"#),
-    )
+/// COSMIC's own battery, at the level its battery applet would show: the
+/// nearest it has a picture for. `limited`: charging stops short of full.
+pub fn battery(percent: f64, charging: bool, limited: bool) -> icon::Handle {
+    // Limited, the theme has nothing above 80.
+    let levels: &[u8] = if limited { &[0, 5, 10, 20, 35, 50, 65, 80] } else { &[0, 5, 10, 20, 35, 50, 65, 80, 90, 100] };
+    let percent = percent.clamp(0.0, 100.0);
+    let level = levels.iter().min_by(|a, b| (f64::from(**a) - percent).abs().total_cmp(&(f64::from(**b) - percent).abs())).copied().unwrap_or(0);
+    let limited = if limited { "limited-" } else { "" };
+    let charging = if charging { "charging-" } else { "" };
+    icon::from_name(format!("cosmic-applet-battery-level-{level}-{limited}{charging}symbolic")).symbolic(true).handle()
 }
 
 pub fn dark_style() -> icon::Handle {
