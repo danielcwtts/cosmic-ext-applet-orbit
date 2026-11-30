@@ -242,3 +242,4 @@ now = Now
 palette-theme = COSMIC theme
 animations = Animations
 other-devices = Other devices
+animations-hint = Smooth, drawn on the graphics card; off, Orbit uses less memory. Changing it applies once Orbit starts again.

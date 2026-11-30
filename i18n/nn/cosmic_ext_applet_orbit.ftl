@@ -242,3 +242,4 @@ now = No
 palette-theme = COSMIC-tema
 animations = Animasjonar
 other-devices = Andre einingar
+animations-hint = Jamne, teikna av grafikkortet; slått av bruker Orbit mindre minne. Endringa tek til å gjelde neste gong Orbit startar.

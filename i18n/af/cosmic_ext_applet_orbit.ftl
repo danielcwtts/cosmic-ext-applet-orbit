@@ -242,3 +242,4 @@ now = Nou
 palette-theme = COSMIC-tema
 animations = Animasies
 other-devices = Ander toestelle
+animations-hint = Vloeiend, deur die grafiese kaart geteken; afgeskakel gebruik Orbit minder geheue. ’n Verandering geld sodra Orbit weer begin.

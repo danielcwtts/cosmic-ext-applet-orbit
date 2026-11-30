@@ -242,3 +242,4 @@ now = Agora
 palette-theme = Tema de COSMIC
 animations = Animacións
 other-devices = Outros dispositivos
+animations-hint = Fluídas, debuxadas pola tarxeta gráfica; desactivadas, Orbit usa menos memoria. O cambio aplícase cando Orbit se inicie de novo.

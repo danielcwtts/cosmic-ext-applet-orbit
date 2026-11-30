@@ -242,3 +242,4 @@ now = Most
 palette-theme = COSMIC téma
 animations = Animációk
 other-devices = További eszközök
+animations-hint = Simák, a videokártya rajzolja őket; kikapcsolva az Orbit kevesebb memóriát használ. A váltás az Orbit következő indulásakor lép életbe.

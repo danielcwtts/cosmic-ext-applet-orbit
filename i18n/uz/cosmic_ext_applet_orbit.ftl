@@ -242,3 +242,4 @@ now = Hozir
 palette-theme = COSMIC mavzusi
 animations = Animatsiyalar
 other-devices = Boshqa qurilmalar
+animations-hint = Silliq, ularni videokarta chizadi; oʻchirilsa, Orbit kamroq xotira ishlatadi. Oʻzgarish Orbit keyingi safar ishga tushganda kuchga kiradi.

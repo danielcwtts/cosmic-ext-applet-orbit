@@ -242,3 +242,4 @@ now = Nun
 palette-theme = COSMIC-etoso
 animations = Animacioj
 other-devices = Aliaj aparatoj
+animations-hint = Glataj, desegnataj de la grafika karto; malŝaltite Orbit uzas malpli da memoro. La ŝanĝo efikos post la sekva lanĉo de Orbit.

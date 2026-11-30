@@ -242,3 +242,4 @@ now = Ara
 palette-theme = Tèma COSMIC
 animations = Animacions
 other-devices = Autres periferics
+animations-hint = Fluidas, dessenhadas per la carta grafica; desactivadas, Orbit utiliza mens de memòria. Lo cambiament s'aplica al pròxim aviament d'Orbit.

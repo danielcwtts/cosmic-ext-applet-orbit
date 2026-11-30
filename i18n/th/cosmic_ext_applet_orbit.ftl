@@ -242,3 +242,4 @@ now = ตอนนี้
 palette-theme = ธีม COSMIC
 animations = ภาพเคลื่อนไหว
 other-devices = อุปกรณ์อื่น
+animations-hint = ลื่นไหล วาดโดยการ์ดจอ เมื่อปิด Orbit จะใช้หน่วยความจำน้อยลง การเปลี่ยนแปลงจะมีผลเมื่อ Orbit เริ่มทำงานครั้งถัดไป

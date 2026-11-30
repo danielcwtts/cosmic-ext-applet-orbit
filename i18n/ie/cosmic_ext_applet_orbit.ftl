@@ -242,3 +242,4 @@ now = Nu
 palette-theme = Tema de COSMIC
 animations = Animationes
 other-devices = Altri aparates
+animations-hint = Fluid, designat per li carte grafic; desactivat, Orbit usa minu memorie. Li change aplica se al proxim inicie de Orbit.

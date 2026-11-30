@@ -242,3 +242,4 @@ now = Dabar
 palette-theme = COSMIC tema
 animations = Animacijos
 other-devices = Kiti įrenginiai
+animations-hint = Sklandžios, jas piešia vaizdo plokštė; išjungus Orbit naudoja mažiau atminties. Pakeitimas įsigalios kitą kartą paleidus Orbit.

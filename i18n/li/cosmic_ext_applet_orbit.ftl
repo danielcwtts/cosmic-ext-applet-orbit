@@ -242,3 +242,4 @@ now = Noe
 palette-theme = COSMIC-thema
 animations = Animaties
 other-devices = Anger apparate
+animations-hint = Vleiend, getaekend door de grafische kaart; oet gebroek Orbit minder geheuge. De verangering geit in wen Orbit opnuuj begint.

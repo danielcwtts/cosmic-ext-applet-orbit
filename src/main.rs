@@ -45,5 +45,11 @@ fn main() -> cosmic::iced::Result {
         check::run();
         return Ok(());
     }
+    // Animations drawn on the graphics card, smooth; without them, in
+    // software: some 60 MB less, and the popup stands still anyway.
+    if std::env::var_os("ICED_BACKEND").is_none() && !config::Prefs::load().animate {
+        // SAFETY: before any thread is started.
+        unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") };
+    }
     cosmic::applet::run::<app::App>(())
 }

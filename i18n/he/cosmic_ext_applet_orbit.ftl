@@ -242,3 +242,4 @@ now = עכשיו
 palette-theme = ערכת הנושא של COSMIC
 animations = הנפשות
 other-devices = מכשירים אחרים
+animations-hint = חלקות, מצוירות על ידי כרטיס המסך; כשהן כבויות, Orbit צורך פחות זיכרון. השינוי ייכנס לתוקף בהפעלה הבאה של Orbit.

@@ -242,3 +242,4 @@ now = Anois
 palette-theme = Téama COSMIC
 animations = Beochan
 other-devices = Gléasanna eile
+animations-hint = Mín, tarraingthe ag an gcárta grafaicí; nuair atá siad múchta, úsáideann Orbit níos lú cuimhne. Tagann an t-athrú i bhfeidhm an chéad uair eile a thosaíonn Orbit.

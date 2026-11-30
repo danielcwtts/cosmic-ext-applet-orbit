@@ -242,3 +242,4 @@ now = Sekarang
 palette-theme = Tema COSMIC
 animations = Animasi
 other-devices = Perangkat lain
+animations-hint = Mulus, digambar oleh kartu grafis; jika dimatikan, Orbit memakai lebih sedikit memori. Perubahan berlaku saat Orbit dimulai lagi.

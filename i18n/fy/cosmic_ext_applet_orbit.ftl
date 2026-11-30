@@ -242,3 +242,4 @@ now = No
 palette-theme = COSMIC-tema
 animations = Animaasjes
 other-devices = Oare apparaten
+animations-hint = Floeiend, tekene troch de grafyske kaart; út brûkt Orbit minder ûnthâld. De feroaring giet yn as Orbit wer opstart.

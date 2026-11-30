@@ -242,3 +242,4 @@ now = 今
 palette-theme = COSMIC テーマ
 animations = アニメーション
 other-devices = その他のデバイス
+animations-hint = グラフィックカードで描画される滑らかな動きです。オフにすると Orbit のメモリ使用量が減ります。変更は Orbit の次回起動時に反映されます。

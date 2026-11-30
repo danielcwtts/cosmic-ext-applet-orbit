@@ -245,6 +245,7 @@ strings!(
     now,
     palette_theme,
     animations,
+    animations_hint,
     other_devices,
     clocks_hint,
     until_off,

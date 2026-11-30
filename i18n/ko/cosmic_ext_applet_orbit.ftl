@@ -242,3 +242,4 @@ now = 지금
 palette-theme = COSMIC 테마
 animations = 애니메이션
 other-devices = 기타 기기
+animations-hint = 그래픽 카드가 그리는 부드러운 움직임입니다. 끄면 Orbit이 메모리를 덜 사용합니다. 변경 사항은 Orbit을 다음에 시작할 때 적용됩니다.
