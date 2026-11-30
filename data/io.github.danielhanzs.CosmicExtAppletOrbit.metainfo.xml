@@ -42,19 +42,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Quick tiles, sliders, the calendar and the weather hour by hour, in one popup</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.1.0/data/screenshots/dropdown.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.0/data/screenshots/dropdown.png</image>
     </screenshot>
     <screenshot>
       <caption>In three columns: the calendar, weather, tasks, clocks, a note and the system load</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.1.0/data/screenshots/columns.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.0/data/screenshots/columns.png</image>
     </screenshot>
     <screenshot>
       <caption>As separate islands, with medium-contrast tiles</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.1.0/data/screenshots/islands.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.0/data/screenshots/islands.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings, each with a line on what it does</caption>
-      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.1.0/data/screenshots/settings.png</image>
+      <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.2.0/data/screenshots/settings.png</image>
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">io.github.danielhanzs.CosmicExtAppletOrbit.desktop</launchable>
@@ -98,6 +98,11 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.0" date="2026-11-30">
+      <description>
+        <p>Weather forecast after clock-weather-card and hourly-weather, animations across the popup, each card&#x27;s settings on its own page, Bluetooth pairing, and a fix for endless audio reads on non-English systems.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-11-23">
       <description>
         <p>AI usage card and panel meter (read locally, no API calls), tooltips on every panel icon, settings regrouped, review fixes</p>
