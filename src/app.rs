@@ -50,6 +50,11 @@ const SCAN: Duration = Duration::from_secs(5);
 /// How long the cards move after the popup opens: then they stand still,
 /// costing nothing.
 const MOTION: Duration = Duration::from_secs(45);
+/// Frames while something comes in or goes, and while things drift. A timer,
+/// not the window's frames: those stop coming once nothing asks for a redraw,
+/// and what moved then fell back to the slow rate halfway.
+const FAST: Duration = Duration::from_millis(16);
+const SLOW: Duration = Duration::from_millis(33);
 /// How long what comes in with the popup takes, with some to spare.
 const INTRO: Duration = Duration::from_millis(1100);
 
@@ -297,7 +302,13 @@ pub struct App {
     /// External monitors' brightness, when last asked, and writes: one at a
     /// time a monitor, the latest level waiting.
     monitors: Vec<ddc::Monitor>,
-    ddc_read: Option<Instant>,
+    /// When to look for monitors that take DDC/CI: soon after the outputs
+    /// change (a monitor plugged in or out), never on opening: ddcutil asks
+    /// every display bus, for seconds, and the whole screen (the pointer
+    /// too) stutters meanwhile.
+    ddc_due: Option<Instant>,
+    /// The outputs seen, to tell a new one.
+    ddc_outputs: HashSet<String>,
     ddc_writing: Vec<u8>,
     ddc_waiting: Vec<(u8, u16)>,
     /// Keep awake turned off while being asked for.
@@ -433,6 +444,7 @@ pub enum Message {
     Closed(window::Id),
     Page(Page),
     Screen(String, Option<(u32, u32)>),
+    OutputGone,
     Tick,
     KeepAwake(Option<u32>),
     Details(Option<sys::Details>),
@@ -1090,14 +1102,27 @@ impl App {
             self.selected = today;
             self.visible = today.first_of_month();
         }
-        let mut tasks = vec![untip, self.load_events(), self.refresh(Source::Media)];
-        tasks.push(run(extras()));
-        tasks.push(run(async { Message::Displays(displays::list().await) }));
-        tasks.push(run(async { Message::Drives(sys::drives().await.unwrap_or_default()) }));
-        // External monitors: slow to ask, so once a minute at most.
-        if self.ddc_read.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
-            self.ddc_read = Some(Instant::now());
-            tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));
+        // Only what a card or tile shown needs: the others cost nothing.
+        let (sections, tiles) = (self.prefs.sections.clone(), self.prefs.tiles.clone());
+        let shows = |s: Section| sections.contains(&s);
+        let tiled = |t: Tile| shows(Section::Controls) && tiles.contains(&t);
+        let mut tasks = vec![untip];
+        // Today's events: the calendar's, and the island's meeting about to start.
+        if shows(Section::Calendar) || shows(Section::Island) {
+            tasks.push(self.load_events());
+        }
+        if shows(Section::Island) {
+            tasks.push(self.refresh(Source::Media));
+        }
+        // DNS, the charge limit, the keyboard's light and Game Mode: tiles and a slider.
+        if shows(Section::Controls) {
+            tasks.push(run(extras()));
+        }
+        if tiled(Tile::Displays) {
+            tasks.push(run(async { Message::Displays(displays::list().await) }));
+        }
+        if tiled(Tile::Drives) {
+            tasks.push(run(async { Message::Drives(sys::drives().await.unwrap_or_default()) }));
         }
         if self.prefs.sections.contains(&Section::Usage) && self.usage_at.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
             tasks.push(self.read_usage());
@@ -1121,10 +1146,11 @@ impl App {
         if self.prefs.sections.contains(&Section::Tasks) {
             tasks.push(run(async { Message::Tasks(tasks::open().await) }));
         }
-        if self.weather_read.is_none_or(|at| at.elapsed() > Duration::from_secs(30 * 60)) {
+        if self.weather_wanted() && self.weather_read.is_none_or(|at| at.elapsed() > Duration::from_secs(30 * 60)) {
             tasks.push(self.update(Message::CheckWeather));
         }
-        if let Some(device) = self.net.wifi_device.clone() {
+        // Networks looked for, for the Wi-Fi tile's page.
+        if let Some(device) = self.net.wifi_device.clone().filter(|_| tiled(Tile::Wifi)) {
             self.scanned = Some(Instant::now());
             tasks.push(fire(async move { _ = sys::scan_wifi(device).await }));
         }
@@ -1520,6 +1546,11 @@ impl App {
             let day = if at.date() == self.now.date() { String::new() } else { format!("{} ", i18n::weekday_short(at.date())) };
             format!("  ↻ {day}{}", i18n::clock(at.time()))
         })
+    }
+
+    /// The weather shown somewhere: on its card, or on the panel.
+    fn weather_wanted(&self) -> bool {
+        self.prefs.sections.contains(&Section::Weather) || self.prefs.weather_panel
     }
 
     /// The AI assistants' limits read again, unless a read runs.
@@ -2058,7 +2089,8 @@ impl cosmic::Application for App {
             note: iced::widget::text_editor::Content::with_text(&if private() { String::new() } else { crate::config::load_note() }),
             note_changed: None,
             drives: Vec::new(),
-            ddc_read: None,
+            ddc_due: None,
+            ddc_outputs: HashSet::new(),
             ddc_writing: Vec::new(),
             ddc_waiting: Vec::new(),
             dnd_for_focus: false,
@@ -2580,7 +2612,16 @@ impl cosmic::Application for App {
             }
             Message::Details(details) => self.details = details,
             Message::Copy(text) => return cosmic::iced::clipboard::write(text),
+            Message::OutputGone => {
+                self.ddc_outputs.clear();
+                self.ddc_due = Some(Instant::now() + Duration::from_secs(3));
+            }
             Message::Screen(name, size) => {
+                // A monitor plugged in (or the first ones, at start): its DDC
+                // looked for once they've settled.
+                if !name.is_empty() && self.ddc_outputs.insert(name.clone()) {
+                    self.ddc_due = Some(Instant::now() + Duration::from_secs(3));
+                }
                 if let Some(size) = size {
                     if name == self.core.applet.output_name || self.core.applet.output_name.is_empty() {
                         self.screen = size;
@@ -2590,6 +2631,10 @@ impl cosmic::Application for App {
             Message::Tick => {
                 let mut tasks = Vec::new();
                 let now = Instant::now();
+                if self.ddc_due.is_some_and(|due| due <= now) {
+                    self.ddc_due = None;
+                    tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));
+                }
                 for (_, length) in self.timers.iter().filter(|(ends, _)| *ends <= now) {
                     tasks.push(fire(desktop::notify(T.timer_done.to_string(), pomodoro::clock(*length))));
                 }
@@ -3476,12 +3521,17 @@ impl cosmic::Application for App {
                         info.name.clone().unwrap_or_default(),
                         info.logical_size.map(|(w, h)| (w as u32, h as u32)),
                     )),
+                    iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Output(OutputEvent::Removed, _))) => {
+                        Some(Message::OutputGone)
+                    }
                     _ => None,
                 }
             }),
         ];
         subs.push(notifications::subscription().map(Message::Notification));
-        subs.push(iced::time::every(Duration::from_secs(30 * 60)).map(|_| Message::CheckWeather));
+        if self.weather_wanted() {
+            subs.push(iced::time::every(Duration::from_secs(30 * 60)).map(|_| Message::CheckWeather));
+        }
         // Updates: hourly; the system's updater refreshes the package lists.
         subs.push(iced::time::every(Duration::from_secs(3600)).map(|_| Message::CheckUpdates));
         // ponytail: polls /proc for cameras every 3 s; inotify on /dev/video* if that costs.
@@ -3496,37 +3546,34 @@ impl cosmic::Application for App {
             }));
         }
         if self.popup.is_some() && self.prefs.layout == Layout::Side && self.opened.elapsed() < SLIDE {
-            subs.push(window::frames().map(|_| Message::Frame));
+            subs.push(iced::time::every(FAST).map(|_| Message::Frame));
         }
-        // The cards moving: 15 frames a second, each the whole popup redrawn in
-        // software (about a fifth of a core), so only for a while after it opens,
-        // and for a forecast's bars growing in.
         // The bell on the panel ringing at a new notification; a page sliding in.
         if self.prefs.animate
             && (self.notified.is_some_and(|(_, at)| at.elapsed() < INTRO) || (self.popup.is_some() && self.paged.elapsed() < INTRO))
         {
-            subs.push(window::frames().map(|_| Message::Frame));
+            subs.push(iced::time::every(FAST).map(|_| Message::Frame));
         }
         // The Bluetooth page's waves, while it looks for devices.
         if self.popup.is_some() && self.page == Page::Bluetooth && self.prefs.animate && self.bt.discovering {
-            subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+            subs.push(iced::time::every(SLOW).map(|_| Message::Frame));
         }
         // The Wi-Fi page's waves, while it looks for networks.
         if self.popup.is_some() && self.page == Page::Wifi && self.prefs.animate && self.scanned.is_some_and(|at| at.elapsed() < SCAN) {
-            subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+            subs.push(iced::time::every(SLOW).map(|_| Message::Frame));
         }
         if self.popup.is_some() && self.page == Page::Main && self.prefs.animate {
-            // What comes in (cards rising, bars growing) at the screen's own rate,
-            // or it stutters; what drifts after, slowly.
+            // What comes in (cards rising, bars growing) at 60 frames a second;
+            // what drifts after, at 30, for a while.
             if self.opened.elapsed() < INTRO || self.weather_shown.elapsed() < INTRO || self.toggled.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.tapped.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.spun.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.month_turned.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || (self.usage_reading && self.prefs.sections.contains(&Section::Usage))
             {
-                subs.push(window::frames().map(|_| Message::Frame));
+                subs.push(iced::time::every(FAST).map(|_| Message::Frame));
             } else if self.opened.elapsed() < MOTION {
-                subs.push(iced::time::every(Duration::from_millis(66)).map(|_| Message::Frame));
+                subs.push(iced::time::every(SLOW).map(|_| Message::Frame));
             }
         }
         Subscription::batch(subs)
@@ -3680,7 +3727,7 @@ impl cosmic::Application for App {
         let main = self.page == Page::Main;
         let width = if main { self.main_width() } else { WIDTH };
         let content = if main {
-            self.main_page()
+                self.main_page()
         } else {
             // Sliding in from the side it's gone to.
             let slide = if self.prefs.animate { (1.0 - sky::ease(self.paged.elapsed().as_secs_f32(), 0.25)) * 36.0 } else { 0.0 };
