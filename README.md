@@ -456,8 +456,8 @@ LC_ALL=en_GB.UTF-8 ORBIT_PREVIEW=dropdown,islands,calendar,weather ./target/rele
 
 Nothing of your own shows in a preview (its screenshots go public) unless
 `user` is among the options: not your name and picture, what plays, your
-notifications, to-dos, note, events' names or processes (a few made up
-instead), nor where you live (the weather is Vienna's); the AI usage is made
+notifications, to-dos, note, events' names, the apps using the camera or
+microphone, or processes (a few made up instead), nor where you live (the weather is Vienna's); the AI usage is made
 up too.
 
 Options:

@@ -2762,6 +2762,7 @@ impl cosmic::Application for App {
                 self.camera_checking = true;
                 return run(async { Message::Camera(audio::camera().await) });
             }
+            Message::Camera(_) if private() => self.camera_checking = false,
             Message::Camera(apps) => {
                 self.camera_checking = false;
                 self.camera = apps;
@@ -2889,6 +2890,8 @@ impl cosmic::Application for App {
                 self.toggled = Some(("weather", Instant::now()));
                 self.pref(|p| p.weather_open = !p.weather_open);
             }
+            // A preview's: none live either, like the kept ones.
+            Message::Notification(_) if private() => {}
             Message::Notification(event) => {
                 match event {
                     notifications::Event::New(mut n) => {
