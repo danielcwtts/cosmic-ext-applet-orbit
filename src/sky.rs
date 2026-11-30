@@ -381,11 +381,10 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Curve {
     }
 }
 
-/// A slider's icon, drawn to its level: a speaker with as many waves as it's
-/// loud (crossed out when muted), or a sun with rays as long as it's bright.
+/// The volume's icon, drawn to its level: a speaker with as many waves as
+/// it's loud, crossed out when muted.
 pub struct Level {
     pub level: f32,
-    pub sound: bool,
     pub muted: bool,
 }
 
@@ -397,37 +396,27 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Level {
         let mut frame = Frame::new(renderer, bounds.size());
         frame.scale(bounds.width.min(bounds.height) / 16.0);
         let level = self.level.clamp(0.0, 1.0);
-        if self.sound {
-            let body = Path::new(|b| {
-                b.move_to(Point::new(1.5, 6.0));
-                b.line_to(Point::new(4.0, 6.0));
-                b.line_to(Point::new(7.5, 3.0));
-                b.line_to(Point::new(7.5, 13.0));
-                b.line_to(Point::new(4.0, 10.0));
-                b.line_to(Point::new(1.5, 10.0));
-                b.close();
-            });
-            frame.fill(&body, fg);
-            if self.muted {
-                frame.stroke(&Path::line(Point::new(10.0, 6.0), Point::new(14.0, 10.0)), stroke(fg, 1.4));
-                frame.stroke(&Path::line(Point::new(14.0, 6.0), Point::new(10.0, 10.0)), stroke(fg, 1.4));
-            } else {
-                // Each wave comes in over its third of the way up.
-                for i in 0..3 {
-                    let lit = ((level - i as f32 / 3.0) * 3.0).clamp(0.0, 1.0);
-                    let wave = Path::new(|b| {
-                        b.arc(Arc { center: Point::new(7.5, 8.0), radius: 2.6 + i as f32 * 2.2, start_angle: Radians(-PI / 4.0), end_angle: Radians(PI / 4.0) });
-                    });
-                    frame.stroke(&wave, stroke(faded(fg, 0.18 + 0.82 * lit), 1.3));
-                }
-            }
+        let body = Path::new(|b| {
+            b.move_to(Point::new(1.5, 6.0));
+            b.line_to(Point::new(4.0, 6.0));
+            b.line_to(Point::new(7.5, 3.0));
+            b.line_to(Point::new(7.5, 13.0));
+            b.line_to(Point::new(4.0, 10.0));
+            b.line_to(Point::new(1.5, 10.0));
+            b.close();
+        });
+        frame.fill(&body, fg);
+        if self.muted {
+            frame.stroke(&Path::line(Point::new(10.0, 6.0), Point::new(14.0, 10.0)), stroke(fg, 1.4));
+            frame.stroke(&Path::line(Point::new(14.0, 6.0), Point::new(10.0, 10.0)), stroke(fg, 1.4));
         } else {
-            let c = Point::new(8.0, 8.0);
-            frame.fill(&Path::circle(c, 2.2 + level * 1.0), fg);
-            for i in 0..8 {
-                let (sin, cos) = (i as f32 * TAU / 8.0).sin_cos();
-                let (from, to) = (4.6, 5.0 + level * 2.6);
-                frame.stroke(&Path::line(Point::new(c.x + cos * from, c.y + sin * from), Point::new(c.x + cos * to, c.y + sin * to)), stroke(fg, 1.2));
+            // Each wave comes in over its third of the way up.
+            for i in 0..3 {
+                let lit = ((level - i as f32 / 3.0) * 3.0).clamp(0.0, 1.0);
+                let wave = Path::new(|b| {
+                    b.arc(Arc { center: Point::new(7.5, 8.0), radius: 2.6 + i as f32 * 2.2, start_angle: Radians(-PI / 4.0), end_angle: Radians(PI / 4.0) });
+                });
+                frame.stroke(&wave, stroke(faded(fg, 0.18 + 0.82 * lit), 1.3));
             }
         }
         vec![frame.into_geometry()]

@@ -11,12 +11,12 @@ for the COSMIC™ desktop with libcosmic, following your system theme.
 </p>
 
 <p align="center">
-  <img src="data/screenshots/dropdown.png" alt="Orbit as a dropdown: tiles, calendar, the weather hour by hour" height="480">
-  <img src="data/screenshots/islands.png" alt="Orbit as separate islands, with medium-contrast tiles" height="480">
-  <img src="data/screenshots/settings.png" alt="The settings, each with a line on what it does" height="480">
+  <img src="data/screenshots/dropdown.png" alt="Orbit as a dropdown: tiles, the calendar, and the weather as a bar hour by hour and the days on one temperature scale" height="480">
+  <img src="data/screenshots/islands.png" alt="Orbit as separate islands, with medium-contrast tiles, the AI usage and world clocks" height="480">
+  <img src="data/screenshots/settings.png" alt="The weather card's own settings" height="480">
 </p>
 <p align="center">
-  <img src="data/screenshots/columns.png" alt="Orbit in three columns, with the tasks, clocks, note and system cards" width="760">
+  <img src="data/screenshots/columns.png" alt="Orbit in three columns, with the calendar, weather, clocks, tasks, note, system and AI usage cards" width="760">
 </p>
 
 ## Install
@@ -56,6 +56,22 @@ Building it yourself, or as a local Flatpak: see [Building](#building).
   UPower, power-profiles-daemon, PipeWire, the compositor and COSMIC's own
   settings, so changes made anywhere else show up at once.
 
+### Motion
+Small animations, for the first 45 seconds after the popup opens (then it
+stands still and costs nothing), all off with one switch in **Appearance**:
+- the cards rise into place one after another; bars and figures grow in
+  from nothing; cards fold open and shut, their arrows turning;
+- the weather's own drawn icons move (turning sun rays, drifting clouds,
+  falling rain and snow, lightning), its sky moves faintly behind it, and a
+  line glows at the hour now;
+- running services' and containers' dots glow; a playing track shows a
+  bouncing equalizer; the pomodoro fills a ring; the clocks have hands;
+- a clicked tile's icon wobbles, the bell rings for something new (on the
+  panel too), refresh buttons turn, the volume icon shows its level in
+  waves, a charging battery fills up;
+- the calendar's month slides in from the side it's turned to, pages slide
+  in, and Wi-Fi and Bluetooth show waves while they look around.
+
 ### Status
 Your picture and name (AccountsService); the battery with the time until
 it's empty or full; the charge of mice, keyboards, headsets and phones;
@@ -74,7 +90,10 @@ and Workspaces — and **tiles of your own**.
     opens its **details** — IPv4 and IPv6 address, gateway, DNS, each to
     copy — and shares itself as a **QR code** when you ask.
   - **Wired**: the same details.
-  - **Bluetooth**: devices to connect, with their battery level.
+  - **Bluetooth**: paired devices to connect, with their battery level;
+    while the page is open, others near are looked for, and a click pairs,
+    trusts and connects one (one that asks for a code needs COSMIC
+    Settings).
   - **VPN**: connections to bring up or down.
   - **Power mode**: power profiles, and the battery's **charge limit**
     where UPower can stop charging short of full.
@@ -143,7 +162,7 @@ Off until you turn them on:
 - **Sound**: output and microphone levels, each with its device (a click
   lists the others), and every playing app's volume. It takes the volume
   slider over from the tiles.
-- **System**: processor use with its last minute as bars, memory, the
+- **System**: processor use with its last minute as a curve, memory, the
   network's speed down and up, and the five busiest processes by processor
   or memory, your own ones to end (asked first).
 - **Tasks**: the open to-dos of your synced task lists (Google Tasks,
@@ -196,8 +215,9 @@ Off until you turn them on:
   **started, stopped or restarted** (the system's ask for your password,
   through COSMIC's own dialog) or open its **journal**, followed, in COSMIC's
   terminal.
-- **Clocks**: other cities' time, and timers of 5, 10, 15 or 30 minutes or
-  any length, which notify when they end.
+- **Clocks**: other cities' time, each on a small clock face too, and
+  timers of 5, 10, 15 or 30 minutes or any length, which notify when they
+  end.
 
 ### Pomodoro
 25 minutes of focus, a 5-minute break, 15 minutes after every fourth; each
@@ -208,14 +228,15 @@ you focus.
 ### Settings
 The editor (the pencil in the popup) has five tabs, each setting with a
 line on what it does:
-- **Appearance**: how the popup opens, its columns, separate islands, and
-  the tiles' style.
+- **Appearance**: how the popup opens, its columns, separate islands,
+  animations, and the tiles' style.
 - **Panel**: the clock, the tiles' icons and their spacing; what else the
   panel shows (the weather, the pomodoro, the AI usage meter); and badges.
 - **Tiles**: the tile grid, tiles to add, and your own tiles.
-- **Cards**: which cards show, in which column and order, then each card's
-  own settings — the weather's place and how much of it shows, the clocks'
-  cities.
+- **Cards**: which cards show, in which column and order; an arrow by a
+  card opens its own settings on a page of their own — the weather's (its
+  place, details, hours, days and colors), the clocks' cities, whether the
+  AI usage shows on the panel.
 - **About**: version, links, license.
 
 ### VPN and Wi-Fi passwords that just work
@@ -433,8 +454,11 @@ only (nothing is saved), framed in magenta to cut it out of a screenshot:
 LC_ALL=en_GB.UTF-8 ORBIT_PREVIEW=dropdown,islands,calendar,weather ./target/release/cosmic-ext-applet-orbit
 ```
 
-Your name and picture stay out of a preview (its screenshots go public),
-unless `user` is among the options.
+Nothing of your own shows in a preview (its screenshots go public) unless
+`user` is among the options: not your name and picture, what plays, your
+notifications, to-dos, note, events' names or processes (a few made up
+instead), nor where you live (the weather is Vienna's); the AI usage is made
+up too.
 
 Options:
 - layout: `dropdown`, `side`, `fullscreen`; `islands`, `single`; `1`, `2`,

@@ -172,11 +172,19 @@ pub fn changes() -> Subscription<()> {
                 // In English whatever the language: its own reads' clients are
                 // told apart by the word "client", and a translated one (Hungarian
                 // "kliens") would have every read set off the next.
-                let child = crate::host::command("env")
-                    .args(["LC_ALL=C", "pactl", "subscribe"])
-                    .stdout(std::process::Stdio::piped())
-                    .kill_on_drop(true)
-                    .spawn();
+                let mut command = crate::host::command("env");
+                command.args(["LC_ALL=C", "pactl", "subscribe"]).stdout(std::process::Stdio::piped()).kill_on_drop(true);
+                // Ended with Orbit, however it ends: killed, it never drops the
+                // child, which then lived on, each one a client of the sound
+                // server, until it took no more (in a sandbox, --watch-bus).
+                // SAFETY: prctl is async-signal-safe, all a pre_exec may call.
+                unsafe {
+                    command.pre_exec(|| {
+                        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                        Ok(())
+                    });
+                }
+                let child = command.spawn();
                 if let Ok(mut child) = child {
                     let mut lines = tokio::io::BufReader::new(child.stdout.take().expect("piped")).lines();
                     while let Ok(Some(line)) = lines.next_line().await {

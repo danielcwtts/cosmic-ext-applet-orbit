@@ -1276,9 +1276,8 @@ impl App {
                 .spacing(8)
                 .align_y(Alignment::Center)
                 .push(match name {
-                    // Drawn to the level: more waves the louder, longer rays the brighter.
-                    "laptop-symbolic" | "video-display-symbolic" if self.prefs.animate => drawn(sky::Level { level, sound: false, muted: false }, mute),
-                    name if name.starts_with("audio-volume") && self.prefs.animate => drawn(sky::Level { level, sound: true, muted: self.audio.muted }, mute),
+                    // Drawn to the level: more waves the louder.
+                    name if name.starts_with("audio-volume") && self.prefs.animate => drawn(sky::Level { level, muted: self.audio.muted }, mute),
                     name => button::icon(icon::from_name(name)).padding(6).on_press_maybe(mute).into(),
                 })
                 .push(slider)
@@ -1743,6 +1742,13 @@ fn preview_frame(body: Element<'_, Message>) -> Element<'_, Message> {
         .into()
 }
 
+/// In a preview without `user`: its screenshots go public, so nothing of
+/// the user's own (what plays, notifications, to-dos, the note, events'
+/// names, processes, where they live).
+fn private() -> bool {
+    preview().is_some_and(|p| !p.split(',').any(|o| o == "user"))
+}
+
 /// ORBIT_PREVIEW's options, when set.
 fn preview() -> Option<String> {
     std::env::var("ORBIT_PREVIEW").ok().filter(|v| !v.is_empty())
@@ -2049,7 +2055,7 @@ impl cosmic::Application for App {
             services_query: String::new(),
             services_busy: Vec::new(),
             services_error: None,
-            note: iced::widget::text_editor::Content::with_text(&crate::config::load_note()),
+            note: iced::widget::text_editor::Content::with_text(&if private() { String::new() } else { crate::config::load_note() }),
             note_changed: None,
             drives: Vec::new(),
             ddc_read: None,
@@ -2153,6 +2159,12 @@ impl cosmic::Application for App {
         // ORBIT_PREVIEW=fullscreen,islands,calendar,weather: opens by itself, set
         // so for this run only (nothing is saved), for screenshots.
         if let Some(preview) = preview() {
+            // Not where the user lives: a capital's weather.
+            if private() {
+                let place = weather::Place { name: "Vienna".into(), region: "Austria".into(), latitude: 48.2085, longitude: 16.3721 };
+                app.city_input = place.name.clone();
+                app.prefs.weather_place = Some(place);
+            }
             for option in preview.split(',') {
                 match option {
                     "dropdown" => app.prefs.layout = Layout::Dropdown,
@@ -2417,6 +2429,10 @@ impl cosmic::Application for App {
             Message::Processes(memory, processes) => {
                 if memory == self.processes_by_memory {
                     self.processes = processes;
+                }
+                if private() {
+                    let made_up = |name: &str, cpu: f32, memory: u64| dev::Process { pid: 0, name: name.into(), cpu, memory, own: true };
+                    self.processes = vec![made_up("firefox", 18.0, 812_000), made_up("cosmic-term", 4.0, 96_000), made_up("code", 3.0, 640_000)];
                 }
             }
             Message::ProcessesBy(memory) => {
@@ -2722,12 +2738,14 @@ impl cosmic::Application for App {
                 }
             }
             Message::Media(media) => {
-                self.media = media;
+                self.media = if private() { None } else { media };
                 return self.settled(Source::Media);
             }
             Message::Events(first, events) => {
                 // Today's line keeps today's events, whatever month is shown.
                 let today = self.now.date();
+                // A preview keeps the days' marks, not what's on them.
+                let events = if private() { events.map(|days| days.into_keys().map(|d| (d, Vec::new())).collect()) } else { events };
                 if first == today.first_of_month() {
                     self.today = events.as_ref().map(|days| days.get(&today).cloned().unwrap_or_default());
                 }
@@ -2915,6 +2933,7 @@ impl cosmic::Application for App {
                 notifications::save(&self.notifications);
                 return fire(notifications::dismiss(live));
             }
+            Message::NotificationsLoaded(_) if private() => {}
             Message::NotificationsLoaded(mut kept) => {
                 for n in &mut kept {
                     n.key = self.next_key();
@@ -2954,6 +2973,7 @@ impl cosmic::Application for App {
                     self.sample = Some(sample);
                 }
             }
+            Message::Tasks(_) if private() => self.tasks = Some(Vec::new()),
             Message::Tasks(mut tasks) => {
                 // Ones being ticked off stay off, whatever a read in between says.
                 if let Some(tasks) = tasks.as_mut() {
