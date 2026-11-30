@@ -1272,7 +1272,7 @@ impl App {
                         Some(t) if b.percent <= 20.0 => (b.percent, 0.55 + 0.45 * (t * 3.0).sin().abs()),
                         _ => (b.percent, 1.0),
                     };
-                    icon::icon(icons::battery(fill, b.charging)).size(16).opacity(opacity)
+                    icon::icon(icons::battery(fill, b.charging, self.charge_limited())).size(16).opacity(opacity)
                 })
                 .push(text::body(format!("{:.0}%{left}", b.percent * self.intro() as f64)));
         }
@@ -1505,6 +1505,11 @@ impl App {
                 row.push(container(stack(parts, islands)).width(Length::Fixed(WIDTH)))
             })
             .into()
+    }
+
+    /// The battery's charge limit is on: it stops short of full.
+    fn charge_limited(&self) -> bool {
+        self.charge_limit.as_ref().is_some_and(|(_, on)| *on)
     }
 
     /// What the panel takes of the screen's height, and a little air.
@@ -3679,7 +3684,7 @@ impl cosmic::Application for App {
             icons.push(tip(status_icon(view.icon, size, shade), text));
         }
         if let Some(b) = &self.battery {
-            let handle = icons::battery(b.percent, b.charging);
+            let handle = icons::battery(b.percent, b.charging, self.charge_limited());
             let low = self.prefs.low_battery_badge && !b.charging && b.percent <= 20.0;
             let left = b.left.map_or(String::new(), |d| format!(" ({})", hours_minutes(d)));
             icons.push(tip(status_icon(handle, size, if low { Shade::Alert } else { Shade::Plain }), format!("{:.0}%{left}", b.percent)));
