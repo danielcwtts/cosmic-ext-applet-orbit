@@ -242,4 +242,3 @@ now = ᱱᱤᱛᱚᱜ
 palette-theme = COSMIC ᱛᱷᱤᱢ
 animations = ᱮᱱᱤᱢᱮᱥᱚᱱ
 other-devices = ᱮᱴᱟᱜ ᱰᱤᱵᱷᱟᱭᱤᱥ
-animations-hint = ᱥᱩᱞᱩᱠ ᱪᱟᱞᱟᱜ, ᱜᱨᱟᱯᱷᱤᱠᱥ ᱠᱟᱰ ᱛᱮ ᱛᱮᱭᱟᱨᱚᱜᱼᱟ; ᱵᱚᱱᱫᱚ ᱠᱷᱟᱱ Orbit ᱠᱚᱢ ᱢᱮᱢᱚᱨᱤ ᱵᱮᱵᱷᱟᱨᱟ᱾ ᱵᱚᱫᱚᱞ ᱫᱚ Orbit ᱫᱩᱦᱲᱟᱹ ᱮᱦᱚᱵ ᱠᱷᱟᱱ ᱞᱟᱹᱜᱩ ᱦᱩᱭᱩᱜᱼᱟ᱾

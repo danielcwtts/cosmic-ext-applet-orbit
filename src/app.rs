@@ -48,8 +48,9 @@ const SLIDE: Duration = Duration::from_millis(220);
 /// NetworkManager's LastScan changing would say when it really ends.
 const SCAN: Duration = Duration::from_secs(5);
 /// How long the cards move after the popup opens: then they stand still,
-/// costing nothing.
-const MOTION: Duration = Duration::from_secs(45);
+/// costing nothing. Drawn in software (the panel's applets can't reach the
+/// graphics card), each frame costs some 20 ms of a core.
+const MOTION: Duration = Duration::from_secs(15);
 /// Frames while something comes in or goes, and while things drift. A timer,
 /// not the window's frames: those stop coming once nothing asks for a redraw,
 /// and what moved then fell back to the slow rate halfway.

@@ -242,4 +242,3 @@ now = Teraz
 palette-theme = Motív COSMIC
 animations = Animácie
 other-devices = Ostatné zariadenia
-animations-hint = Plynulé, vykresľuje ich grafická karta; po vypnutí Orbit spotrebuje menej pamäte. Zmena sa prejaví pri ďalšom spustení Orbitu.

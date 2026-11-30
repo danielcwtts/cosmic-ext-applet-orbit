@@ -242,4 +242,3 @@ now = Orain
 palette-theme = COSMIC gaia
 animations = Animazioak
 other-devices = Beste gailuak
-animations-hint = Leunak, txartel grafikoak marraztuak; desaktibatuta, Orbit-ek memoria gutxiago erabiltzen du. Aldaketa Orbit berriro abiarazten denean aplikatuko da.

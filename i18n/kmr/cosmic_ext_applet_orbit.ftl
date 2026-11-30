@@ -242,4 +242,3 @@ now = Niha
 palette-theme = Rûkara COSMIC
 animations = Anîmasyon
 other-devices = Amûrên din
-animations-hint = Nerm in, ji aliyê karta grafîkê ve têne xêzkirin; dema girtî bin, Orbit kêmtir bîr bi kar tîne. Guhertin dema Orbit dîsa dest pê bike derbasdar dibe.

@@ -242,4 +242,3 @@ now = Saiki
 palette-theme = Tema COSMIC
 animations = Animasi
 other-devices = Piranti liyane
-animations-hint = Alus, digambar déning kertu grafis; yèn dipatèni, Orbit nganggo mémori luwih sithik. Owah-owahan ditrapaké nalika Orbit diwiwiti manèh.

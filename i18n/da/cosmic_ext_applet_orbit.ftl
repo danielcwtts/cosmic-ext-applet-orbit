@@ -242,4 +242,3 @@ now = Nu
 palette-theme = COSMIC-tema
 animations = Animationer
 other-devices = Andre enheder
-animations-hint = Glidende, tegnet af grafikkortet; slået fra bruger Orbit mindre hukommelse. Ændringen træder i kraft, næste gang Orbit starter.

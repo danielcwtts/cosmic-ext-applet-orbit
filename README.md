@@ -57,7 +57,7 @@ Building it yourself, or as a local Flatpak: see [Building](#building).
   settings, so changes made anywhere else show up at once.
 
 ### Motion
-Small animations, for the first 45 seconds after the popup opens (then it
+Small animations, for the first 15 seconds after the popup opens (then it
 stands still and costs nothing), all off with one switch in **Appearance**:
 - the cards rise into place one after another; bars and figures grow in
   from nothing; cards fold open and shut, their arrows turning;

@@ -242,4 +242,3 @@ now = Praegu
 palette-theme = COSMICu teema
 animations = Animatsioonid
 other-devices = Muud seadmed
-animations-hint = Sujuvad, joonistab graafikakaart; välja lülitatult kasutab Orbit vähem mälu. Muudatus rakendub Orbiti järgmisel käivitumisel.

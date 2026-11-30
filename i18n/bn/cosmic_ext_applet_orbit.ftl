@@ -242,4 +242,3 @@ now = এখন
 palette-theme = COSMIC থিম
 animations = অ্যানিমেশন
 other-devices = অন্যান্য ডিভাইস
-animations-hint = মসৃণ, গ্রাফিক্স কার্ডে আঁকা হয়; বন্ধ থাকলে Orbit কম মেমরি ব্যবহার করে। পরিবর্তনটি Orbit আবার চালু হলে কার্যকর হবে।

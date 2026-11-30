@@ -242,4 +242,3 @@ now = Sekarang
 palette-theme = Tema COSMIC
 animations = Animasi
 other-devices = Peranti lain
-animations-hint = Lancar, dilukis oleh kad grafik; jika dimatikan, Orbit menggunakan kurang memori. Perubahan berkuat kuasa apabila Orbit dimulakan semula.

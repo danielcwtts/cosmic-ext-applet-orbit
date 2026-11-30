@@ -242,4 +242,3 @@ now = 現在
 palette-theme = COSMIC 主題
 animations = 動畫
 other-devices = 其他裝置
-animations-hint = 流暢，由顯示卡繪製；關閉後 Orbit 使用的記憶體更少。變更會在 Orbit 下次啟動時生效。

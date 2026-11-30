@@ -242,4 +242,3 @@ now = Acum
 palette-theme = Tema COSMIC
 animations = Animații
 other-devices = Alte dispozitive
-animations-hint = Fluide, desenate de placa video; dezactivate, Orbit folosește mai puțină memorie. Schimbarea se aplică la următoarea pornire a Orbit.

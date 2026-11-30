@@ -242,4 +242,3 @@ now = الآن
 palette-theme = سمة COSMIC
 animations = الرسوم المتحركة
 other-devices = أجهزة أخرى
-animations-hint = سلسة، ترسمها بطاقة الرسومات؛ وعند إيقافها يستهلك Orbit ذاكرة أقل. يسري التغيير عند تشغيل Orbit مرة أخرى.

@@ -242,4 +242,3 @@ now = Nyt
 palette-theme = COSMIC-teema
 animations = Animaatiot
 other-devices = Muut laitteet
-animations-hint = Sulavat, näytönohjain piirtää ne; pois päältä Orbit käyttää vähemmän muistia. Muutos tulee voimaan, kun Orbit käynnistyy seuraavan kerran.

@@ -242,4 +242,3 @@ now = Núna
 palette-theme = COSMIC-þema
 animations = Hreyfimyndir
 other-devices = Önnur tæki
-animations-hint = Mjúkar, teiknaðar af skjákortinu; þegar slökkt er á þeim notar Orbit minna minni. Breytingin tekur gildi næst þegar Orbit ræsist.

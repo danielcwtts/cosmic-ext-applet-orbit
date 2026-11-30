@@ -242,4 +242,3 @@ now = An-dràsta
 palette-theme = Ùrlar COSMIC
 animations = Beòthachaidhean
 other-devices = Uidheaman eile
-animations-hint = Rèidh, gan tarraing leis a’ chairt ghrafaigeachd; nuair a bhios iad dheth, cleachdaidh Orbit nas lugha de chuimhne. Thig an t-atharrachadh gu buil nuair a thòisicheas Orbit a-rithist.

@@ -242,4 +242,3 @@ now = ਹੁਣ
 palette-theme = COSMIC ਥੀਮ
 animations = ਐਨੀਮੇਸ਼ਨ
 other-devices = ਹੋਰ ਡਿਵਾਈਸ
-animations-hint = ਸੁਚੱਜੀਆਂ, ਗ੍ਰਾਫ਼ਿਕਸ ਕਾਰਡ ਵੱਲੋਂ ਬਣਾਈਆਂ ਜਾਂਦੀਆਂ ਹਨ; ਬੰਦ ਹੋਣ 'ਤੇ Orbit ਘੱਟ ਮੈਮਰੀ ਵਰਤਦਾ ਹੈ। ਬਦਲਾਅ Orbit ਦੇ ਅਗਲੀ ਵਾਰ ਸ਼ੁਰੂ ਹੋਣ 'ਤੇ ਲਾਗੂ ਹੋਵੇਗਾ।

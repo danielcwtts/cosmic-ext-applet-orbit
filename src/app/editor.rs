@@ -96,7 +96,7 @@ impl App {
                     .spacing(10)
                     .push(column_count)
                     .push(described(switch(T.islands, self.prefs.islands, Message::SetIslands), T.islands_hint))
-                    .push(described(switch(T.animations, self.prefs.animate, Message::Animate), T.animations_hint))
+                    .push(switch(T.animations, self.prefs.animate, Message::Animate))
                     .into(),
             ))
             .push(group(T.tile_style, T.tile_style_hint, looks.into()))

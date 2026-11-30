@@ -242,4 +242,3 @@ now = Şimdi
 palette-theme = COSMIC teması
 animations = Animasyonlar
 other-devices = Diğer aygıtlar
-animations-hint = Akıcı, ekran kartı tarafından çizilir; kapalıyken Orbit daha az bellek kullanır. Değişiklik Orbit bir sonraki açılışında geçerli olur.

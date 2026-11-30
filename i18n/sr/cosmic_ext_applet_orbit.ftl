@@ -242,4 +242,3 @@ now = Сада
 palette-theme = COSMIC тема
 animations = Анимације
 other-devices = Остали уређаји
-animations-hint = Глатке, исцртава их графичка картица; кад су искључене, Orbit троши мање меморије. Промена важи од следећег покретања Orbit-а.

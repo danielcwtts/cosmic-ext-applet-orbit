@@ -242,4 +242,3 @@ now = ሕጂ
 palette-theme = ገጽታ COSMIC
 animations = ኣኒሜሽን
 other-devices = ካልኦት መሳርሒታት
-animations-hint = ልሙጽ፣ ብግራፊክስ ካርድ ዝስኣሉ፤ ምስ ዝዕጾ Orbit ውሑድ ዝኽሪ ይጥቀም። ለውጢ Orbit ዳግማይ ክጅምር ከሎ ይትግበር።

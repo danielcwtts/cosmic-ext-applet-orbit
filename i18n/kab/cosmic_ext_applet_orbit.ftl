@@ -242,4 +242,3 @@ now = Tura
 palette-theme = Asentel n COSMIC
 animations = Tunuɣin
 other-devices = Ibenkan nniḍen
-animations-hint = Fessusit, d tkarḍa tudlift i tent-yesunuɣen; ma nsant, Orbit ad yesseqdec drus n tkatut. Abeddel ad yeddu mi ara yekker Orbit tikkelt-nniḍen.

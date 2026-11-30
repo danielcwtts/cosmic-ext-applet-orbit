@@ -242,4 +242,3 @@ now = Bây giờ
 palette-theme = Chủ đề COSMIC
 animations = Hiệu ứng động
 other-devices = Thiết bị khác
-animations-hint = Mượt mà, do card đồ họa vẽ; khi tắt, Orbit dùng ít bộ nhớ hơn. Thay đổi có hiệu lực vào lần khởi động tiếp theo của Orbit.

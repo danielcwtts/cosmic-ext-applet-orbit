@@ -242,4 +242,3 @@ now = 而家
 palette-theme = COSMIC 主題
 animations = 動畫
 other-devices = 其他裝置
-animations-hint = 順滑，由顯示卡繪製；關閉後 Orbit 會用少啲記憶體。更改會喺 Orbit 下次啟動時生效。

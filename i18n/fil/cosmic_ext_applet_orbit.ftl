@@ -242,4 +242,3 @@ now = Ngayon
 palette-theme = Tema ng COSMIC
 animations = Mga animasyon
 other-devices = Iba pang device
-animations-hint = Makinis, iginuguhit ng graphics card; kapag naka-off, mas kaunting memory ang ginagamit ng Orbit. Magkakabisa ang pagbabago sa susunod na pagbukas ng Orbit.

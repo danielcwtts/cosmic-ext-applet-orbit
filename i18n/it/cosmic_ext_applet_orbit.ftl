@@ -242,4 +242,3 @@ now = Ora
 palette-theme = Tema COSMIC
 animations = Animazioni
 other-devices = Altri dispositivi
-animations-hint = Fluide, disegnate dalla scheda grafica; disattivate, Orbit usa meno memoria. La modifica si applica al prossimo avvio di Orbit.

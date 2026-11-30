@@ -242,4 +242,3 @@ now = Nu
 palette-theme = COSMIC-tema
 animations = Animationer
 other-devices = Andra enheter
-animations-hint = Mjuka, ritas av grafikkortet; avstängda använder Orbit mindre minne. Ändringen gäller nästa gång Orbit startar.
