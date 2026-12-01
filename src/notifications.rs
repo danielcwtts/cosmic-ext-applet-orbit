@@ -85,7 +85,10 @@ pub fn save(notifications: &[Notification]) {
         }
         let kept: Vec<&Notification> = notifications.iter().filter(|n| !n.transient).collect();
         let data = serde_json::to_vec(&kept).map_err(std::io::Error::other)?;
-        let part = file.with_extension("part");
+        // One Orbit a panel output: each writes its own, so two saving at
+        // once leave a whole file, not one mixed from both.
+        // ponytail: the last to save wins; a lock and a merge if that loses one.
+        let part = file.with_extension(format!("{}.part", std::process::id()));
         let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&part)?;
         out.write_all(&data)?;
         std::fs::rename(&part, &file)

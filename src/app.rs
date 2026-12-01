@@ -382,6 +382,8 @@ pub struct App {
     updates: usize,
     /// An app's volume slider being dragged: its index and level.
     stream_drag: Option<(u32, f32)>,
+    /// Changes to the seek bar or an app's volume, counted.
+    drag_moved: u64,
     /// The sound card's device list open: inputs (true) or outputs.
     picking: Option<bool>,
     /// The last read of the machine's load, what it showed, and the
@@ -405,6 +407,8 @@ pub struct App {
     ejecting: bool,
     /// Running timers: when each ends, and how long it was.
     timers: Vec<(Instant, Duration)>,
+    /// The last tick, on both clocks: time spent suspended between.
+    ticked: (Instant, jiff::Timestamp),
     /// A timer's own length being typed, in minutes.
     timer_input: String,
     /// The connection's name servers: ours, or (None) its own or unknown.
@@ -590,6 +594,9 @@ pub enum Message {
     PomodoroPanel(bool),
     StreamVolume(u32, f32),
     StreamRelease,
+    /// A seek or an app's volume, unchanged for a moment: done (arrows and
+    /// Ctrl+wheel move a slider with no release after).
+    DragSettled(u64),
     StreamMute(u32),
     ToggleMixer,
     Updates(usize),
@@ -774,6 +781,16 @@ impl App {
         }
         self.events_read = Some((first, Instant::now()));
         run(async move { Message::Events(first, calendar::month(first).await) })
+    }
+
+    /// A seek or an app's volume set if it stays as it is for a moment.
+    fn settle(&mut self) -> app::Task<Message> {
+        self.drag_moved += 1;
+        let moved = self.drag_moved;
+        run(async move {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            Message::DragSettled(moved)
+        })
     }
 
     /// Whole wheel notches: a mouse's each, a touchpad's every 40 pixels.
@@ -2087,6 +2104,7 @@ impl cosmic::Application for App {
             hotspot_password: None,
             updates: 0,
             stream_drag: None,
+            drag_moved: 0,
             picking: None,
             sample: None,
             load: system::Load::default(),
@@ -2101,6 +2119,7 @@ impl cosmic::Application for App {
             eject_error: None,
             ejecting: false,
             timers: Vec::new(),
+            ticked: (Instant::now(), jiff::Timestamp::now()),
             timer_input: String::new(),
             dns: None,
             charge_limit: None,
@@ -2311,6 +2330,11 @@ impl cosmic::Application for App {
                 let wanted = self.weather_wanted();
                 let usage_was = self.usage_wanted();
                 let old = std::mem::replace(&mut self.prefs, fresh);
+                // A tile deleted and a new one made get the same id: the old
+                // one's "on" isn't the new one's.
+                let kept = |c: &crate::config::Custom| old.custom.iter().any(|o| o.id == c.id && o.status == c.status);
+                let prefs = &self.prefs;
+                self.custom_on.retain(|id| prefs.custom.iter().any(|c| c.id == *id && kept(c)));
                 let mut tasks = Vec::new();
                 if old.weather_place != self.prefs.weather_place {
                     self.weather = None;
@@ -2371,7 +2395,10 @@ impl cosmic::Application for App {
             }
             Message::Drives(drives) => self.drives = drives,
             Message::User(user) => self.user = user,
-            Message::SeekDrag(at) => self.seek_drag = Some(at),
+            Message::SeekDrag(at) => {
+                self.seek_drag = Some(at);
+                return self.settle();
+            }
             Message::Docker(stacks) => {
                 // A preview shows the first stack open.
                 if preview().is_some() && self.docker_open.is_empty() {
@@ -2621,6 +2648,16 @@ impl cosmic::Application for App {
             Message::Tick => {
                 let mut tasks = Vec::new();
                 let now = Instant::now();
+                // Instants stand still while suspended; a timer counts the
+                // time asleep too (a pomodoro waits: no one was working).
+                let wall = jiff::Timestamp::now();
+                let (then, wall_then) = std::mem::replace(&mut self.ticked, (now, wall));
+                let slept = Duration::try_from(wall.duration_since(wall_then)).unwrap_or_default().saturating_sub(now - then);
+                if slept > Duration::from_secs(5) {
+                    for (ends, _) in &mut self.timers {
+                        *ends = ends.checked_sub(slept).unwrap_or(now);
+                    }
+                }
                 if self.ddc_due.is_some_and(|due| due <= now) {
                     self.ddc_due = None;
                     tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));
@@ -3097,7 +3134,14 @@ impl cosmic::Application for App {
             }
             Message::PomodoroPanel(on) => self.pref(|p| p.pomodoro_panel = on),
             // A drag only moves the slider; the level is set once, on release.
-            Message::StreamVolume(index, level) => self.stream_drag = Some((index, level)),
+            Message::StreamVolume(index, level) => {
+                self.stream_drag = Some((index, level));
+                return self.settle();
+            }
+            Message::DragSettled(moved) if moved == self.drag_moved => {
+                return Task::batch([self.update(Message::Seek), self.update(Message::StreamRelease)]);
+            }
+            Message::DragSettled(_) => {}
             Message::StreamRelease => {
                 if let Some((index, level)) = self.stream_drag {
                     if let Some(stream) = self.audio.streams.iter_mut().find(|s| s.index == index) {

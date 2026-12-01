@@ -110,7 +110,8 @@ pub enum Message {
     DragOver(Option<Drop>),
     DragEnd,
     UsageProbe,
-    UsageProbed(usage::Status),
+    /// Which look it was, and what it found.
+    UsageProbed(u64, usage::Status),
     SetupClaude,
     ClaudeSetupDone(Result<(), String>),
     Copy(String),
@@ -118,6 +119,8 @@ pub enum Message {
     /// wide to small and back).
     TileDragStart(usize),
     TileDragOver(usize),
+    /// The pointer left that tile: let go now, nothing moves.
+    TileDragOut(usize),
     TileDragEnd,
     ShowTile(Tile, bool),
     ResetTiles,
@@ -160,6 +163,9 @@ pub struct Settings {
     clock_matches: Vec<String>,
     usage_status: Option<usage::Status>,
     usage_probing: bool,
+    /// Looks started: only the latest one's answer counts (one from before
+    /// a setup would undo it).
+    usage_probes: u64,
     claude_setting_up: bool,
     claude_setup_error: Option<String>,
     tile_drag: Option<usize>,
@@ -208,7 +214,9 @@ impl Settings {
             return Task::none();
         }
         self.usage_probing = true;
-        Task::perform(usage::probe(), |s| cosmic::Action::App(Message::UsageProbed(s)))
+        self.usage_probes += 1;
+        let probe = self.usage_probes;
+        Task::perform(usage::probe(), move |s| cosmic::Action::App(Message::UsageProbed(probe, s)))
     }
 
     /// To a card's page, by its name ("weather").
@@ -821,6 +829,7 @@ impl Settings {
                             .interaction(iced::mouse::Interaction::Grab)
                             .on_press(Message::TileDragStart(i))
                             .on_enter(Message::TileDragOver(i))
+                            .on_exit(Message::TileDragOut(i))
                             .on_release(Message::TileDragEnd),
                     )
                     .width(Length::FillPortion(width)),
@@ -1282,6 +1291,7 @@ impl Application for Settings {
             clock_matches: Vec::new(),
             usage_status: None,
             usage_probing: false,
+            usage_probes: 0,
             claude_setting_up: false,
             claude_setup_error: None,
             tile_drag: None,
@@ -1359,6 +1369,12 @@ impl Application for Settings {
             Message::TileDragOver(i) => {
                 if self.tile_drag.is_some() {
                     self.tile_over = Some(i);
+                }
+            }
+            // Only if still over this one (the next may have come first).
+            Message::TileDragOut(i) => {
+                if self.tile_over == Some(i) {
+                    self.tile_over = None;
                 }
             }
             Message::TileDragEnd => {
@@ -1472,12 +1488,15 @@ impl Application for Settings {
             }
             Message::PickPlace(place) => {
                 self.city_input = place.name.clone();
+                // A search still on its way shows no list under the city picked.
+                self.city_search += 1;
                 self.places.clear();
                 self.change(|p| p.weather_place = Some(place));
             }
             Message::CitySubmit => {
                 // Enter takes the first match; an empty field, the time zone's city.
                 if self.city_input.trim().is_empty() {
+                    self.city_search += 1;
                     self.places.clear();
                     self.change(|p| p.weather_place = None);
                 } else if let Some(place) = self.places.first().cloned() {
@@ -1526,9 +1545,11 @@ impl Application for Settings {
                 }
             }
             Message::UsageProbe => return self.probe_usage(),
-            Message::UsageProbed(status) => {
-                self.usage_probing = false;
-                self.usage_status = Some(status);
+            Message::UsageProbed(probe, status) => {
+                if probe == self.usage_probes {
+                    self.usage_probing = false;
+                    self.usage_status = Some(status);
+                }
             }
             Message::SetupClaude => {
                 if !self.claude_setting_up {
@@ -1542,6 +1563,8 @@ impl Application for Settings {
                 match res {
                     Ok(()) => {
                         self.claude_setup_error = None;
+                        // A look of after the setup, whatever one is on its way.
+                        self.usage_probing = false;
                         return self.probe_usage();
                     }
                     Err(err) => self.claude_setup_error = Some(err),

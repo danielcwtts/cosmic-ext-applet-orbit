@@ -1371,11 +1371,16 @@ impl App {
                             .spacing(8)
                             .align_y(Alignment::Center)
                             .push(button::icon(icon::from_name(mute)).padding(4).on_press(Message::StreamMute(index)))
-                            .push(
+                            .push(wheeled(
                                 widget::slider(0.0..=1.0, level, move |v| Message::StreamVolume(index, v))
                                     .step(0.01_f32)
-                                    .on_release(Message::StreamRelease),
-                            ),
+                                    .on_release(Message::StreamRelease)
+                                    .into(),
+                                level,
+                                0.0,
+                                0.05,
+                                move |v| Message::StreamVolume(index, v),
+                            )),
                     ),
             );
         }

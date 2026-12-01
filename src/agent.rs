@@ -118,13 +118,17 @@ impl Agent {
             };
             if self.requests.clone().send(Event::Ask(request)).await.is_ok() {
                 // NetworkManager gives up after two minutes.
-                if let Ok(Ok(Some((password, remember)))) =
-                    tokio::time::timeout(Duration::from_secs(110), rx).await
-                {
-                    if remember {
-                        keyring::store(&name, &uuid, &setting_name, key, &password).await;
+                match tokio::time::timeout(Duration::from_secs(110), rx).await {
+                    Ok(Ok(Some((password, remember)))) => {
+                        if remember {
+                            keyring::store(&name, &uuid, &setting_name, key, &password).await;
+                        }
+                        secret = Some(password);
                     }
-                    secret = Some(password);
+                    // Given up on here: the page asking goes too (NetworkManager,
+                    // answered, sends no cancel of its own).
+                    Err(_) => _ = self.requests.clone().send(Event::Cancel(connection_path.to_string())).await,
+                    _ => {}
                 }
             }
         }

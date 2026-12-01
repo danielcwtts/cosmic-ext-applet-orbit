@@ -755,6 +755,19 @@ pub fn changes() -> Subscription<Source> {
             if let Ok(s) = MessageStream::for_match_rule(rule, &session, Some(64)).await {
                 streams.push(s.map(|_| Source::Media).boxed());
             }
+            // A player quitting says nothing on its path: the bus tells.
+            let gone = MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .sender("org.freedesktop.DBus")
+                .and_then(|r| r.interface("org.freedesktop.DBus"))
+                .and_then(|r| r.member("NameOwnerChanged"))
+                .and_then(|r| r.arg0ns("org.mpris.MediaPlayer2"))
+                .map(|r| r.build());
+            if let Ok(gone) = gone {
+                if let Ok(s) = MessageStream::for_match_rule(gone, &session, Some(64)).await {
+                    streams.push(s.map(|_| Source::Media).boxed());
+                }
+            }
             let mut all = futures::stream::select_all(streams);
             while let Some(source) = all.next().await {
                 _ = out.send(source).await;
