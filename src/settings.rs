@@ -1392,7 +1392,20 @@ impl Settings {
             .add(settings::item(T.decimals, switch(p.weather_decimals, |p, on| p.weather_decimals = on)))
             .add(settings::item(T.show_on_panel, switch(p.weather_panel, |p, on| p.weather_panel = on)))
             .add(settings::item(T.weather_alerts, switch(p.weather_alerts, |p, on| p.weather_alerts = on)));
-        vec![place.into(), details.into(), hours.into(), days.into(), look.into()]
+        let mut air = settings::section()
+            .add(settings::item(T.air_quality, switch(p.weather_air, |p, on| p.weather_air = on)))
+            .add(settings::item(T.pollen, switch(p.weather_pollen, |p, on| p.weather_pollen = on)))
+            .add(settings::item(T.pollen_alerts, switch(p.pollen_alerts, |p, on| p.pollen_alerts = on)));
+        if p.pollen_alerts {
+            use crate::air::Level;
+            air = air.add(settings::item(
+                T.pollen_alert_from,
+                pick(vec![(Level::Moderate, T.pollen_moderate), (Level::High, T.pollen_high)], p.pollen_alert_level, |p, v| {
+                    p.pollen_alert_level = v
+                }),
+            ));
+        }
+        vec![place.into(), details.into(), hours.into(), days.into(), look.into(), air.into()]
     }
 
     /// The clocks card's: other places' time zones.

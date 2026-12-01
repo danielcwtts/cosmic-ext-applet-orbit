@@ -147,6 +147,7 @@ mod tests {
                 .collect(),
             fahrenheit: false,
             at: at(11, 30),
+            offset: None,
             quarters: quarters
                 .iter()
                 .enumerate()
@@ -157,6 +158,7 @@ mod tests {
                     precipitation,
                 })
                 .collect(),
+            air: None,
         }
     }
 

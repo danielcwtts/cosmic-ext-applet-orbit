@@ -517,6 +517,10 @@ impl App {
         };
         let wind = if w.fahrenheit { "mph" } else { "km/h" };
         let mut line = vec![w.place.clone()];
+        // Near sunrise or sunset, how long till it.
+        if let Some((rising, minutes)) = weather::countdown(self.place_now(w), &w.days) {
+            line.push(format!("{} {}", if rising { T.sunrise_in } else { T.sunset_in }, crate::pomodoro::hours_minutes(minutes)));
+        }
         for detail in Detail::ALL.into_iter().filter(|d| self.prefs.weather_details.contains(d)) {
             line.push(match detail {
                 Detail::FeelsLike => format!("{} {}", T.feels_like, self.degrees(w.feels_like)),
@@ -561,6 +565,9 @@ impl App {
         let inside = WIDTH - if self.prefs.islands { 0.0 } else { 28.0 } - 24.0;
         let hours = &w.hours[..w.hours.len().min(self.prefs.weather_hours as usize)];
         let mut column = widget::Column::new();
+        if let Some(air) = self.air_row(w) {
+            column = column.push(container(air).padding([0, 12, 8, 12]));
+        }
         if self.prefs.weather_hourly && !hours.is_empty() {
             let hours = match self.prefs.weather_style {
                 HourStyle::Strip => self.hour_strip(w, hours, inside),
@@ -573,11 +580,48 @@ impl App {
         if whole { self.backdrop(w, card) } else { card }
     }
 
+    /// The place's time now: by its offset, or the forecast's plus since it
+    /// was asked for.
+    fn place_now(&self, w: &Weather) -> civil::DateTime {
+        match w.offset {
+            Some(offset) => offset.to_datetime(jiff::Timestamp::now()),
+            None => self.weather_read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at),
+        }
+    }
+
+    /// The air quality's dot and word, and today's pollen as chips; none
+    /// when there's nothing to show (pollen outside Europe).
+    fn air_row<'a>(&self, w: &'a Weather) -> Option<Element<'a, Message>> {
+        let air = w.air.as_ref()?;
+        let mut row = widget::Row::new().spacing(6).align_y(Alignment::Center);
+        let mut any = false;
+        if let Some(aqi) = air.aqi.filter(|_| self.prefs.weather_air) {
+            let band = crate::air::band(aqi);
+            let [r, g, b] = crate::air::band_color(band);
+            let dot = container(iced::widget::Space::new().width(Length::Fixed(10.0)).height(Length::Fixed(10.0))).class(
+                theme::Container::custom(move |_| container::Style {
+                    background: Some(Color::from_rgb8(r, g, b).into()),
+                    border: iced::Border { radius: 5.0.into(), ..Default::default() },
+                    ..Default::default()
+                }),
+            );
+            row = row.push(dot).push(text::caption(format!("{} {aqi:.0} · {}", T.aqi, crate::air::band_word(band))));
+            any = true;
+        }
+        if self.prefs.weather_pollen {
+            for (pollen, level) in air.present() {
+                let chip = text::caption(format!("{} · {}", pollen.name(), level.word()));
+                row = row.push(container(chip).padding([2, 8]).class(style::icon_box(false)));
+                any = true;
+            }
+        }
+        any.then(|| row.wrap().vertical_spacing(4).into())
+    }
+
     /// The weather now moving faintly behind its card, closed or open.
     fn backdrop<'a>(&self, w: &Weather, card: Element<'a, Message>) -> Element<'a, Message> {
         let Some(t) = self.moving().filter(|_| self.prefs.weather_scenery != Scenery::Off) else { return card };
-        // The place's time now: the forecast's, plus since it was asked for.
-        let at = self.weather_read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at);
+        let at = self.place_now(w);
         let today = w.days.first();
         let near = |moment: Option<jiff::civil::DateTime>| moment.map_or(0.0, |m| sky::twilight(at.duration_since(m).as_secs_f32() / 60.0));
         let (dawn, dusk) = (near(today.and_then(|d| d.sunrise)), near(today.and_then(|d| d.sunset)));
