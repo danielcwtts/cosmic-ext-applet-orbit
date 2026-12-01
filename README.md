@@ -114,7 +114,9 @@ recording (with gpu-screen-recorder) and a color picker. Click a tile to
 switch it. Its arrow opens more, like Wi-Fi networks, Bluetooth devices or
 the battery's health and today's charge. You can also make tiles that run
 your own commands, and **scenes**: one tile setting several things at once,
-like Do not disturb, dark style, volume, brightness and the power mode.
+like Do not disturb, dark style, volume, brightness and the power mode. A
+scene can also switch on by itself: at a time of day, when the camera comes
+on, when a meeting starts or when the battery runs low.
 
 **Sliders:** volume, screen brightness, external monitor brightness and
 keyboard backlight. The mouse wheel moves them too.
@@ -122,7 +124,8 @@ keyboard backlight. The mouse wheel moves them too.
 **Mouse and keyboard:** scroll over Orbit's panel button to change the
 volume, middle-click it to mute. Scroll over the calendar to change months.
 Esc goes back a page or closes the popup; Tab moves between buttons and
-Enter presses one. To open Orbit from the keyboard, add a custom shortcut in
+Enter or Space presses one. Start typing in the popup to find a tile, a card
+or its settings. To open Orbit from the keyboard, add a custom shortcut in
 COSMIC Settings that runs `cosmic-ext-applet-orbit --toggle` (Flatpak:
 `flatpak run io.github.danielhanzs.CosmicExtAppletOrbit --toggle`).
 
