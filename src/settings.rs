@@ -1,0 +1,1566 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Orbit's settings, in a window of their own (`--settings`), laid out as
+//! COSMIC Settings is: pages down the side, rows of settings in sections.
+//! It shares the settings with the applet through cosmic-config: each
+//! change is written over what is saved there, and the applet takes it up.
+
+use std::sync::Arc;
+
+use cosmic::{
+    Application, ApplicationExt, Element, Task, app,
+    iced::{self, Alignment, Length, Size, Subscription},
+    widget::{self, button, icon, nav_bar, settings, text},
+};
+
+use crate::{
+    app::section_name,
+    config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
+    i18n::{self, T},
+    usage::{self, ClaudeStatus, CodexStatus},
+    weather,
+};
+
+const HOME: &str = "https://github.com/danielhanzs/cosmic-ext-applet-orbit";
+
+/// Runs the window; or, with one open already, brings that one up (on the
+/// card's page, if one is named).
+pub fn run(card: Option<String>) -> iced::Result {
+    let settings = app::Settings::default().size(Size::new(860.0, 720.0)).size_limits(iced::Limits::NONE.min_width(360.0).min_height(300.0));
+    app::run_single_instance::<Settings>(settings, Flags { card })
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Flags {
+    /// A card's name ("weather"), to open on its page.
+    card: Option<String>,
+}
+
+impl app::CosmicFlags for Flags {
+    type SubCommand = String;
+    type Args = Vec<String>;
+
+    fn action(&self) -> Option<&String> {
+        self.card.as_ref()
+    }
+}
+
+/// The pages down the side, named for where what they set is seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Popup,
+    Panel,
+    About,
+}
+
+impl Page {
+    fn title(self) -> &'static str {
+        match self {
+            Page::Popup => T.popup,
+            Page::Panel => T.panel,
+            Page::About => T.about,
+        }
+    }
+}
+
+/// A page under one of those, as COSMIC Settings has them: in its place,
+/// with the way back above its title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sub {
+    /// A card's own settings.
+    Card(Section),
+    /// The cards not on the popup, to put there.
+    AddCards,
+}
+
+/// A change to the settings, as made on the saved ones.
+#[derive(Clone)]
+pub struct Change(Arc<dyn Fn(&mut Prefs) + Send + Sync>);
+
+impl std::fmt::Debug for Change {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Change")
+    }
+}
+
+fn set(change: impl Fn(&mut Prefs) + Send + Sync + 'static) -> Message {
+    Message::Set(Change(Arc::new(change)))
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    Set(Change),
+    /// Saved elsewhere (by the applet): read again.
+    Reload,
+    /// A page under the one chosen at the side; none: back to it.
+    Sub(Option<Sub>),
+    City(String),
+    SearchCity(u64),
+    Places(u64, Vec<weather::Place>),
+    PickPlace(weather::Place),
+    CitySubmit,
+    ClockInput(String),
+    AddClock(String),
+    OpenUrl(String),
+    /// A card in the layout taken, moved over a place, let go.
+    DragStart(Section),
+    DragOver(Option<Drop>),
+    DragEnd,
+    UsageProbe,
+    UsageProbed(usage::Status),
+    SetupClaude,
+    ClaudeSetupDone(Result<(), String>),
+    Copy(String),
+}
+
+/// Where a dragged card would go: before (or, from above, after) another
+/// one, or at the end of a column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drop {
+    Card(Section),
+    End(usize),
+}
+
+pub struct Settings {
+    core: app::Core,
+    nav: nav_bar::Model,
+    prefs: Prefs,
+    sub: Option<Sub>,
+    scroll: widget::Id,
+    drag: Option<Section>,
+    drag_over: Option<Drop>,
+    city_input: String,
+    /// The latest search: older ones' answers are dropped.
+    city_search: u64,
+    places: Vec<weather::Place>,
+    clock_input: String,
+    clock_matches: Vec<String>,
+    usage_status: Option<usage::Status>,
+    usage_probing: bool,
+    claude_setting_up: bool,
+    claude_setup_error: Option<String>,
+}
+
+impl Settings {
+    /// Made on what is saved now, not on what was read before: the applet
+    /// saves too (a card opened or closed).
+    fn change(&mut self, change: impl FnOnce(&mut Prefs)) {
+        self.prefs = Prefs::load_shared();
+        change(&mut self.prefs);
+        self.prefs.save();
+    }
+
+    fn page(&self) -> Page {
+        self.nav.active_data::<Page>().copied().unwrap_or(Page::Popup)
+    }
+
+    fn scroll_top(&self) -> app::Task<Message> {
+        iced::widget::scrollable::snap_to(
+            self.scroll.clone(),
+            iced::widget::scrollable::RelativeOffset::START.into(),
+        )
+    }
+
+    fn probe_usage(&mut self) -> app::Task<Message> {
+        if self.usage_probing {
+            return Task::none();
+        }
+        self.usage_probing = true;
+        Task::perform(usage::probe(), |s| cosmic::Action::App(Message::UsageProbed(s)))
+    }
+
+    /// To a card's page, by its name ("weather").
+    fn open_card(&mut self, name: &str) {
+        let Some(section) = Section::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(name)) else { return };
+        let popup = self.nav.iter().find(|id| self.nav.data::<Page>(*id) == Some(&Page::Popup));
+        if let Some(id) = popup {
+            self.nav.activate(id);
+        }
+        self.sub = has_settings(section).then_some(Sub::Card(section));
+    }
+
+    /// The cards that are not on the popup: those to add.
+    fn hidden(&self) -> Vec<Section> {
+        Section::ALL.into_iter().filter(|s| !self.prefs.sections.contains(s)).collect()
+    }
+
+    /// How the popup opens, the cards on it and how they're laid out; the
+    /// cards to add and each card's own settings, on pages under it.
+    fn popup(&self) -> Element<'_, Message> {
+        let p = &self.prefs;
+        let opens = settings::section()
+            .add(widget::Column::new().spacing(10).push(text::body(T.layout)).push(self.layout_cards()))
+            .add(
+                settings::item::builder(T.animations)
+                    .description(T.animations_hint)
+                    .control(switch(p.animate, |p, on| p.animate = on)),
+            );
+        // What these do is in sight just below: the layout, as it would be.
+        let layout = settings::section()
+            .title(T.cards)
+            .add(settings::item::builder(T.columns).description(T.columns_hint).control(segments(
+                vec![(1u8, "1"), (2, "2"), (3, "3")],
+                p.columns() as u8,
+                |p, v| p.columns = Some(v),
+            )))
+            .add(settings::item(T.islands, switch(p.islands, |p, on| p.islands = on)));
+        let drag_hint = if p.columns() > 1 { T.cards_drag_hint } else { T.cards_drag_hint_one };
+        let mut page = vec![opens.into(), layout.into(), text::caption(drag_hint).into(), self.layout_preview()];
+        // The hidden ones by name, the first few: what the page has to add.
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            let mut names: Vec<&str> = hidden.iter().take(3).map(|s| section_name(*s)).collect();
+            if hidden.len() > 3 {
+                names.push("…");
+            }
+            page.push(settings::section().add(go_next(T.add_cards, Some(names.join(", ")), "list-add-symbolic", Sub::AddCards)).into());
+        }
+        settings::view_column(page).into()
+    }
+
+    /// The three ways the popup opens, each drawn on a little screen; what
+    /// each does, on hover.
+    fn layout_cards(&self) -> Element<'_, Message> {
+        let current = self.prefs.layout;
+        let mut row = widget::Row::new().spacing(10).width(Length::Fill);
+        for (layout, name, hint) in [
+            (Layout::Dropdown, T.dropdown, T.dropdown_hint),
+            (Layout::Side, T.side, T.side_hint),
+            (Layout::Fullscreen, T.fullscreen, T.fullscreen_hint),
+        ] {
+            let card = widget::Column::new()
+                .spacing(8)
+                .align_x(Alignment::Center)
+                .width(Length::Fill)
+                .push(screen_picture(layout))
+                .push(text::body(name).font(cosmic::font::bold()).align_x(iced::alignment::Horizontal::Center));
+            let card = button::custom(card)
+                .class(crate::style::style_card(current == layout))
+                .padding(10)
+                .width(Length::Fill)
+                .on_press(set(move |p| p.layout = layout));
+            row = row.push(
+                widget::container(tip(card, hint, widget::tooltip::Position::Bottom))
+                    .width(Length::FillPortion(1)),
+            );
+        }
+        row.into()
+    }
+
+    /// Three side-by-side cards comparing each tile style with a fixed On/Off preview.
+    fn tile_style_cards(&self) -> Element<'_, Message> {
+        let current = self.prefs.tile_style;
+        let styles = [
+            (TileStyle::High, T.style_high, T.style_high_hint),
+            (TileStyle::Medium, T.style_medium, T.style_medium_hint),
+            (TileStyle::Low, T.style_low, T.style_low_hint),
+        ];
+        let mini = |style: TileStyle, title: &'static str, icon_name: &'static str, state: &'static str, on: bool| -> Element<'_, Message> {
+            let glyph = icon::icon(icon::from_name(icon_name).handle());
+            let glyph: Element<'_, Message> = if style == TileStyle::High {
+                glyph.size(14).into()
+            } else {
+                widget::container(glyph.size(13))
+                    .padding(4)
+                    .class(crate::style::icon_box(on && style == TileStyle::Medium))
+                    .into()
+            };
+            let label = widget::Column::new()
+                .push(text::caption(title).font(cosmic::font::bold()))
+                .push(text::caption(state));
+            let content = widget::Row::new()
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .push(glyph)
+                .push(widget::container(label).width(Length::Fill).clip(true));
+            widget::container(content)
+                .padding([6, 8])
+                .width(Length::Fill)
+                .class(crate::style::mini_tile(on && style == TileStyle::High))
+                .into()
+        };
+        let mut row = widget::Row::new().spacing(10).width(Length::Fill);
+        for (style, name, hint) in styles {
+            let preview = widget::Column::new()
+                .spacing(6)
+                .width(Length::Fill)
+                .push(mini(style, T.wifi, "network-wireless-signal-excellent-symbolic", T.on, true))
+                .push(mini(style, T.bluetooth, "bluetooth-disabled-symbolic", T.off, false));
+            let label = widget::Column::new()
+                .spacing(2)
+                .align_x(Alignment::Center)
+                .push(text::body(name).font(cosmic::font::bold()).align_x(iced::alignment::Horizontal::Center))
+                .push(text::caption(hint).align_x(iced::alignment::Horizontal::Center));
+            let card = widget::Column::new()
+                .spacing(8)
+                .align_x(Alignment::Center)
+                .width(Length::Fill)
+                .push(preview)
+                .push(label);
+            row = row.push(
+                button::custom(card)
+                    .class(crate::style::style_card(current == style))
+                    .padding(10)
+                    .width(Length::FillPortion(1))
+                    .on_press(set(move |p| p.tile_style = style)),
+            );
+        }
+        row.into()
+    }
+
+    /// What the panel shows: general layout, optional indicators, and alerts.
+    fn panel(&self) -> Element<'_, Message> {
+        let p = &self.prefs;
+        // The weather's place is set on its card's page, wanted here too.
+        let weather_controls = widget::Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(tip(
+                button::icon(icon::from_name("preferences-system-symbolic")).on_press(Message::Sub(Some(Sub::Card(Section::Weather)))),
+                T.card_settings,
+                widget::tooltip::Position::Top,
+            ))
+            .push(switch(p.weather_panel, |p, on| p.weather_panel = on));
+        let usage_controls = widget::Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(tip(
+                button::icon(icon::from_name("preferences-system-symbolic")).on_press(Message::Sub(Some(Sub::Card(Section::Usage)))),
+                T.card_settings,
+                widget::tooltip::Position::Top,
+            ))
+            .push(switch(p.sections.contains(&Section::Usage) && p.usage_panel, |p, on| {
+                p.usage_panel = on;
+                if on && !p.sections.contains(&Section::Usage) {
+                    p.sections.push(Section::Usage);
+                }
+            }));
+        let mut alerts = settings::section()
+            .title(T.panel_alerts)
+            .add(
+                settings::item::builder(T.low_battery)
+                    .description(T.low_battery_hint)
+                    .control(switch(p.low_battery_badge, |p, on| p.low_battery_badge = on)),
+            )
+            .add(settings::item::builder(T.wifi_dropped).description(T.wifi_dropped_hint).control(switch(
+                p.wifi_badge != WifiBadge::Off,
+                |p, on| p.wifi_badge = if on { WifiBadge::Back } else { WifiBadge::Off },
+            )));
+        if p.wifi_badge != WifiBadge::Off {
+            alerts = alerts.add(settings::item(
+                T.shown_for,
+                pick(
+                    vec![
+                        (WifiBadge::HalfMinute, "30 s"),
+                        (WifiBadge::Minute, "1 min"),
+                        (WifiBadge::FiveMinutes, "5 min"),
+                        (WifiBadge::Back, T.until_back),
+                    ],
+                    p.wifi_badge,
+                    |p, v| p.wifi_badge = v,
+                ),
+            ));
+        }
+        settings::view_column(vec![
+            self.panel_preview(),
+            settings::section()
+                .title(T.show_on_panel)
+                .add(settings::item(T.clock, switch(p.clock, |p, on| p.clock = on)))
+                .add(settings::item::builder(T.weather).description(T.weather_panel_hint).control(weather_controls))
+                .add(
+                    settings::item::builder(T.pomodoro)
+                        .description(T.pomodoro_panel_hint)
+                        .control(switch(p.pomodoro_panel, |p, on| p.pomodoro_panel = on)),
+                )
+                .add(
+                    settings::item::builder(T.section_usage)
+                        .description(T.usage_panel_hint)
+                        .control(usage_controls),
+                )
+                .into(),
+            settings::section()
+                .title(T.icons)
+                .add(settings::item::builder(T.panel_icons).description(T.panel_icons_hint).flex_control(segments(
+                    vec![(PanelIcons::None, T.icons_none), (PanelIcons::Active, T.icons_active), (PanelIcons::All, T.icons_all)],
+                    p.panel_icons,
+                    |p, v| p.panel_icons = v,
+                )))
+                .add(settings::item::builder(T.panel_spacing).flex_control(segments(
+                    vec![(Spacing::Native, T.native), (Spacing::Small, T.small), (Spacing::Medium, T.medium), (Spacing::Large, T.large)],
+                    p.spacing,
+                    |p, v| p.spacing = v,
+                )))
+                .into(),
+            alerts.into(),
+        ])
+        .into()
+    }
+
+    /// The panel button as these settings draw it, on made-up readings: the
+    /// indicators turned on, the tiles' icons, the spacing between them.
+    fn panel_preview(&self) -> Element<'_, Message> {
+        let p = &self.prefs;
+        let glyph = |handle: icon::Handle, faint: bool| -> Element<'static, Message> {
+            icon::icon(handle)
+                .size(16)
+                .class(cosmic::theme::Svg::Custom(std::rc::Rc::new(move |theme| iced::widget::svg::Style {
+                    color: Some(iced::Color::from(theme.cosmic().background(theme.transparent).on).scale_alpha(if faint { 0.4 } else { 1.0 })),
+                })))
+                .into()
+        };
+        let named = |name: &str| icon::from_name(name.to_string()).symbolic(true).handle();
+        let with_text = |handle: icon::Handle, label: String| -> Element<'static, Message> {
+            widget::Row::new().spacing(4).align_y(Alignment::Center).push(glyph(handle, false)).push(text::body(label)).into()
+        };
+        let mut items = vec![
+            glyph(named("network-wireless-signal-excellent-symbolic"), false),
+            glyph(named("audio-volume-high-symbolic"), false),
+        ];
+        // A tile that's on (Do not disturb), and two that are off.
+        if p.panel_icons != PanelIcons::None {
+            items.push(glyph(named("notification-disabled-symbolic"), false));
+        }
+        if p.panel_icons == PanelIcons::All {
+            items.push(glyph(named("airplane-mode-symbolic"), true));
+            items.push(glyph(crate::icons::dark_style(), true));
+        }
+        items.push(glyph(crate::icons::battery(64.0, false), false));
+        if p.sections.contains(&Section::Usage) && p.usage_panel {
+            items.push(with_text(crate::icons::meter(42.0, 18.0), "42%".into()));
+        }
+        if p.weather_panel {
+            items.push(with_text(named("weather-few-clouds-symbolic"), "12°".into()));
+        }
+        if p.pomodoro_panel {
+            items.push(text::body("24:13").into());
+        }
+        if p.clock {
+            let now = jiff::Zoned::now();
+            items.push(text::body(format!("{}  {}", i18n::short_date(now.date()), i18n::clock(now.time()))).into());
+        }
+        let gap = p.spacing.gap(cosmic::theme::spacing().space_xs);
+        let bar = widget::container(widget::row::with_children(items).spacing(gap).align_y(Alignment::Center))
+            .padding([6, 12])
+            .class(cosmic::theme::Container::custom(|theme| {
+                let cosmic = theme.cosmic();
+                let background = cosmic.background(theme.transparent);
+                iced::widget::container::Style {
+                    background: Some(iced::Background::Color(background.base.into())),
+                    text_color: Some(background.on.into()),
+                    border: iced::Border { color: cosmic.bg_divider().into(), width: 1.0, radius: cosmic.corner_radii.radius_s.into() },
+                    ..Default::default()
+                }
+            }));
+        widget::container(bar)
+            .padding(16)
+            .width(Length::Fill)
+            .align_x(Alignment::End)
+            .clip(true)
+            .class(cosmic::theme::Container::custom(|theme| {
+                let cosmic = theme.cosmic();
+                iced::widget::container::Style {
+                    background: Some(iced::Background::Color(cosmic.primary(theme.transparent).base.into())),
+                    border: iced::Border { radius: cosmic.corner_radii.radius_m.into(), ..Default::default() },
+                    ..Default::default()
+                }
+            }))
+            .into()
+    }
+
+    /// The cards not on the popup, general and system ones apart, each with
+    /// what it shows written out (no hovering to find out) and its Add.
+    fn add_cards(&self) -> Vec<Element<'_, Message>> {
+        let is_system = |s: Section| {
+            matches!(s, Section::System | Section::Docker | Section::Services | Section::Usage | Section::Ssh | Section::Ports | Section::Vms)
+        };
+        let hidden = self.hidden();
+        let mut sections = Vec::new();
+        for (title, system) in [(T.cards_general, false), (T.cards_system, true)] {
+            let mut group = settings::section().title(title);
+            let mut any = false;
+            for &section in hidden.iter().filter(|s| is_system(**s) == system) {
+                any = true;
+                group = group.add(
+                    settings::item::builder(section_name(section))
+                        .description(section_hint(section))
+                        .icon(icon::from_name(section_icon(section)).size(20))
+                        .control(button::standard(T.add).leading_icon(icon::from_name("list-add-symbolic")).on_press(show(section, true))),
+                );
+            }
+            if any {
+                sections.push(group.into());
+            }
+        }
+        sections
+    }
+
+    /// The popup's cards in their columns, roughly as tall as they are: on
+    /// one surface, or each on its own (islands).
+    fn layout_preview(&self) -> Element<'_, Message> {
+        let p = &self.prefs;
+        let islands = p.islands;
+        let mut row = widget::Row::new().spacing(if islands { 12 } else { 8 });
+        for c in 0..p.columns() {
+            let cards: Vec<Section> = p.sections.iter().copied().filter(|s| p.column(*s) == c).collect();
+            let mut column = widget::Column::new().spacing(if islands { 12 } else { 6 }).width(Length::Fill);
+            for &section in &cards {
+                column = column.push(self.preview_card(section));
+            }
+            // Somewhere to drop a card below the others, or in an empty column.
+            if self.drag.is_some() || cards.is_empty() {
+                column = column.push(self.drop_zone(c, cards.is_empty()));
+            }
+            row = row.push(column);
+        }
+        let frame = widget::container(row).padding(12).width(Length::Fill).class(cosmic::theme::Container::custom(move |theme| {
+            let cosmic = theme.cosmic();
+            iced::widget::container::Style {
+                background: (!islands).then(|| iced::Background::Color(cosmic.primary(theme.transparent).base.into())),
+                border: iced::Border { color: cosmic.bg_divider().into(), width: 1.0, radius: cosmic.corner_radii.radius_m.into() },
+                ..Default::default()
+            }
+        }));
+        // Let go outside it: nothing moves.
+        if self.drag.is_some() {
+            widget::mouse_area(frame).on_exit(Message::DragOver(None)).into()
+        } else {
+            frame.into()
+        }
+    }
+
+    fn preview_card(&self, section: Section) -> Element<'_, Message> {
+        let islands = self.prefs.islands;
+        let dragged = self.drag == Some(section);
+        let target = self.drag.is_some() && !dragged && self.drag_over == Some(Drop::Card(section));
+        let grip = widget::container(icon::from_name("grip-lines-symbolic").size(14))
+            .class(cosmic::theme::Container::custom(move |theme| {
+                let on: iced::Color = theme.cosmic().primary(theme.transparent).on.into();
+                iced::widget::container::Style {
+                    icon_color: Some(on.scale_alpha(0.45)),
+                    ..Default::default()
+                }
+            }));
+        // Taken by its grip only: the rest of the row opens the card's
+        // settings, where it has some.
+        let grip = widget::mouse_area(widget::container(grip).padding([8, 6]))
+            .interaction(iced::mouse::Interaction::Grab)
+            .on_press(Message::DragStart(section));
+        let name = widget::Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(icon::from_name(section_icon(section)).size(16))
+            .push(
+                widget::container(text::body(section_name(section)).wrapping(iced::widget::text::Wrapping::None))
+                    .width(Length::Fill)
+                    .clip(true),
+            );
+        let name: Element<'_, Message> = if has_settings(section) {
+            let name = name.push(icon::from_name("go-next-symbolic").size(16));
+            tip(
+                button::custom(name)
+                    .class(cosmic::theme::Button::Text)
+                    .padding([6, 8])
+                    .width(Length::Fill)
+                    .on_press(Message::Sub(Some(Sub::Card(section)))),
+                T.card_settings,
+                widget::tooltip::Position::Top,
+            )
+        } else {
+            widget::container(name).padding([6, 8]).width(Length::Fill).into()
+        };
+        let mut head = widget::Row::new().spacing(2).align_y(Alignment::Center).push(grip).push(name);
+        // The status line holds the button back to here: always shown.
+        if section != Section::Status {
+            head = head.push(tip(
+                button::icon(icon::from_name("window-close-symbolic")).padding(4).on_press(show(section, false)),
+                T.hide_card,
+                widget::tooltip::Position::Top,
+            ));
+        } else {
+            head = head.push(
+                widget::container(text::caption(T.always_shown)).padding([0, 8]).class(cosmic::theme::Container::custom(|theme| {
+                    let on: iced::Color = theme.cosmic().primary(theme.transparent).on.into();
+                    iced::widget::container::Style { text_color: Some(on.scale_alpha(0.6)), ..Default::default() }
+                })),
+            );
+        }
+        let block = widget::container(head)
+            .padding([4, 6, 4, 4])
+            .width(Length::Fill)
+            .height(Length::Fixed(44.0))
+            .align_y(Alignment::Center)
+            .class(cosmic::theme::Container::custom(move |theme| {
+                let cosmic = theme.cosmic();
+                let primary = cosmic.primary(theme.transparent);
+                let base: iced::Color = if islands { primary.base.into() } else { primary.component.base.into() };
+                iced::widget::container::Style {
+                    background: Some(base.scale_alpha(if dragged { 0.5 } else { 1.0 }).into()),
+                    text_color: Some(primary.on.into()),
+                    icon_color: Some(primary.on.into()),
+                    border: iced::Border {
+                        color: iced::Color::TRANSPARENT,
+                        width: 0.0,
+                        radius: cosmic.corner_radii.radius_m.into(),
+                    },
+                    ..Default::default()
+                }
+            }));
+        let visual: Element<'_, Message> = if target {
+            let pos = |s: Section| self.prefs.sections.iter().position(|x| *x == s);
+            let after = self.drag.is_some_and(|d| self.prefs.column(d) == self.prefs.column(section) && pos(section) > pos(d));
+            let bar = widget::container(widget::space())
+                .width(Length::Fill)
+                .height(Length::Fixed(3.0))
+                .class(cosmic::theme::Container::custom(|theme| {
+                    let cosmic = theme.cosmic();
+                    iced::widget::container::Style {
+                        background: Some(iced::Background::Color(cosmic.accent_color().into())),
+                        border: iced::Border { radius: 2.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }
+                }));
+            let overlay = if after {
+                widget::Column::new().width(Length::Fill).height(Length::Fixed(44.0)).push(widget::space().height(Length::Fill)).push(bar)
+            } else {
+                widget::Column::new().width(Length::Fill).height(Length::Fixed(44.0)).push(bar).push(widget::space().height(Length::Fill))
+            };
+            iced::widget::stack![block, overlay].width(Length::Fill).into()
+        } else {
+            block.into()
+        };
+        if self.drag.is_some() {
+            widget::mouse_area(visual).on_enter(Message::DragOver(Some(Drop::Card(section)))).into()
+        } else {
+            visual
+        }
+    }
+
+    /// The end of a column, outlined: the accent while a card would go there.
+    fn drop_zone(&self, column: usize, empty: bool) -> Element<'_, Message> {
+        let target = self.drag.is_some() && self.drag_over == Some(Drop::End(column));
+        let zone = widget::container(widget::space())
+            .width(Length::Fill)
+            .height(Length::Fixed(if empty { 96.0 } else { 44.0 }))
+            .class(cosmic::theme::Container::custom(move |theme| {
+                let cosmic = theme.cosmic();
+                iced::widget::container::Style {
+                    border: iced::Border {
+                        color: if target { cosmic.accent_color().into() } else { cosmic.bg_divider().into() },
+                        width: if target { 2.0 } else { 1.0 },
+                        radius: cosmic.corner_radii.radius_m.into(),
+                    },
+                    ..Default::default()
+                }
+            }));
+        if self.drag.is_some() {
+            widget::mouse_area(zone).on_enter(Message::DragOver(Some(Drop::End(column)))).into()
+        } else {
+            zone.into()
+        }
+    }
+
+    /// A page under the chosen one: the way back to it, small, over the
+    /// title, as COSMIC Settings has it.
+    fn sub_page(&self, sub: Sub) -> Element<'_, Message> {
+        let title = match sub {
+            Sub::Card(section) => section_name(section),
+            Sub::AddCards => T.add_cards,
+        };
+        let back = button::custom(
+            widget::Row::new()
+                .spacing(4)
+                .align_y(Alignment::Center)
+                .push(icon::from_name("go-previous-symbolic").size(16))
+                .push(text::body(self.page().title())),
+        )
+        .class(cosmic::theme::Button::Link)
+        .padding(0)
+        .on_press(Message::Sub(None));
+        let header = widget::Column::new().spacing(6).push(back).push(text::title3(title));
+        let mut column = vec![header.into()];
+        match sub {
+            Sub::Card(Section::Weather) => {
+                column.push(text::caption(T.weather_hint).into());
+                column.extend(self.weather());
+            }
+            Sub::Card(Section::Clocks) => {
+                column.push(text::caption(T.clocks_hint).into());
+                column.push(self.clocks());
+            }
+            Sub::Card(Section::Controls) => {
+                column.push(text::caption(T.card_controls_hint).into());
+                column.push(self.tiles());
+            }
+            Sub::Card(Section::Usage) => {
+                column.push(text::caption(T.usage_hint).into());
+                column.extend(self.usage_settings());
+            }
+            Sub::Card(_) => {}
+            Sub::AddCards => column.extend(self.add_cards()),
+        }
+        settings::view_column(column).into()
+    }
+
+    /// The controls card's: how its tiles show whether they're on.
+    fn tiles(&self) -> Element<'_, Message> {
+        settings::section()
+            .title(T.tiles)
+            .add(
+                widget::Column::new()
+                    .spacing(10)
+                    .push(text::body(T.tile_style))
+                    .push(self.tile_style_cards())
+                    .push(text::caption(T.tiles_edit_hint)),
+            )
+            .into()
+    }
+
+    /// The weather card's: where, what its line says, the hours and the days.
+    fn weather(&self) -> Vec<Element<'_, Message>> {
+        let p = &self.prefs;
+        let mut place = settings::section().title(T.city).add(
+            widget::text_input(T.city_auto, self.city_input.as_str())
+                .on_input(Message::City)
+                .on_submit(|_| Message::CitySubmit),
+        );
+        for found in &self.places {
+            place = place.add(
+                button::custom(text::body(found.label()))
+                    .class(cosmic::theme::Button::MenuItem)
+                    .padding([6, 10])
+                    .width(Length::Fill)
+                    .on_press(Message::PickPlace(found.clone())),
+            );
+        }
+        let mut details = settings::section().title(T.weather_details);
+        for detail in Detail::ALL {
+            let on = p.weather_details.contains(&detail);
+            details = details.add(settings::item(
+                detail_name(detail),
+                widget::toggler(on).on_toggle(move |on| {
+                    set(move |p| {
+                        p.weather_details.retain(|d| *d != detail);
+                        if on {
+                            p.weather_details.push(detail);
+                        }
+                    })
+                }),
+            ));
+        }
+        let mut hours = settings::section()
+            .add(settings::item(T.hourly, switch(p.weather_hourly, |p, on| p.weather_hourly = on)));
+        if p.weather_hourly {
+            hours = hours
+                .add(settings::item(
+                    T.hours_look,
+                    pick(vec![(HourStyle::Bar, T.style_bar), (HourStyle::Strip, T.style_strip)], p.weather_style, |p, v| p.weather_style = v),
+                ))
+                .add(settings::item(
+                    T.hours,
+                    pick(vec![(6u8, "6"), (12, "12"), (24, "24"), (48, "48")], p.weather_hours, |p, v| p.weather_hours = v),
+                ))
+                .add(settings::item(
+                    T.hour_measure,
+                    pick(
+                        measures(&[Measure::Off, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Humidity, Measure::Uv]),
+                        p.weather_hour_measure,
+                        |p, v| p.weather_hour_measure = v,
+                    ),
+                ));
+            hours = match p.weather_style {
+                HourStyle::Strip => hours.add(settings::item(T.sun_times, switch(p.weather_sun, |p, on| p.weather_sun = on))),
+                HourStyle::Bar => hours
+                    .add(settings::item(
+                        T.bar_label,
+                        pick(
+                            vec![(BarLabel::Icon, T.label_icon), (BarLabel::Name, T.label_name), (BarLabel::Off, T.off)],
+                            p.weather_bar_label,
+                            |p, v| p.weather_bar_label = v,
+                        ),
+                    ))
+                    .add(settings::item(
+                        T.label_every,
+                        pick(
+                            vec![(1u8, "1"), (2, "2"), (3, "3"), (4, "4"), (6, "6")],
+                            p.weather_label_every,
+                            |p, v| p.weather_label_every = v,
+                        ),
+                    ))
+                    .add(settings::item(T.bar_temperatures, switch(p.weather_bar_temperatures, |p, on| p.weather_bar_temperatures = on))),
+            };
+        }
+        let mut days = settings::section()
+            .add(settings::item(T.days, pick(vec![(3u8, "3"), (5, "5"), (7, "7")], p.weather_days, |p, v| p.weather_days = v)))
+            .add(settings::item(
+                T.day_measure,
+                pick(
+                    measures(&[Measure::Temperature, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Uv]),
+                    p.weather_day_measure,
+                    |p, v| p.weather_day_measure = v,
+                ),
+            ));
+        if p.weather_day_measure == Measure::Temperature {
+            days = days.add(settings::item(T.now_dot, switch(p.weather_now_dot, |p, on| p.weather_now_dot = on)));
+        }
+        let look = settings::section()
+            .add(settings::item(
+                T.palette,
+                pick(
+                    vec![(Palette::Theme, T.palette_theme), (Palette::Colorful, T.palette_colorful), (Palette::Accent, T.palette_accent)],
+                    p.weather_palette,
+                    |p, v| p.weather_palette = v,
+                ),
+            ))
+            .add(settings::item(T.decimals, switch(p.weather_decimals, |p, on| p.weather_decimals = on)))
+            .add(settings::item(T.show_on_panel, switch(p.weather_panel, |p, on| p.weather_panel = on)));
+        vec![place.into(), details.into(), hours.into(), days.into(), look.into()]
+    }
+
+    /// The clocks card's: other places' time zones.
+    fn clocks(&self) -> Element<'_, Message> {
+        let mut clocks = settings::section();
+        for (i, zone) in self.prefs.clocks.iter().enumerate() {
+            clocks = clocks.add(settings::item(
+                zone.replace('_', " "),
+                button::icon(icon::from_name("list-remove-symbolic")).on_press(set(move |p| {
+                    if i < p.clocks.len() {
+                        p.clocks.remove(i);
+                    }
+                })),
+            ));
+        }
+        clocks = clocks.add(widget::text_input(T.add_clock, self.clock_input.as_str()).on_input(Message::ClockInput));
+        for zone in &self.clock_matches {
+            clocks = clocks.add(
+                button::custom(text::body(zone.replace('_', " ")))
+                    .class(cosmic::theme::Button::MenuItem)
+                    .padding([6, 10])
+                    .width(Length::Fill)
+                    .on_press(Message::AddClock(zone.clone())),
+            );
+        }
+        clocks.into()
+    }
+
+    /// The AI usage card's: visibility, Claude Code setup, and Codex detection.
+    fn usage_settings(&self) -> Vec<Element<'_, Message>> {
+        let p = &self.prefs;
+        let show = settings::section()
+            .add(settings::item(
+                T.usage_show_card,
+                switch(p.sections.contains(&Section::Usage), |p, on| {
+                    p.sections.retain(|s| *s != Section::Usage);
+                    if on {
+                        p.sections.push(Section::Usage);
+                    }
+                }),
+            ))
+            .add(settings::item(
+                T.show_on_panel,
+                switch(p.sections.contains(&Section::Usage) && p.usage_panel, |p, on| {
+                    p.usage_panel = on;
+                    if on && !p.sections.contains(&Section::Usage) {
+                        p.sections.push(Section::Usage);
+                    }
+                }),
+            ));
+
+        let format_limits = |provider: &usage::Provider| -> String {
+            provider
+                .limits
+                .iter()
+                .map(|l| format!("{} {:.0}%", crate::app::window_name(&l.window), l.percent))
+                .collect::<Vec<_>>()
+                .join(" · ")
+        };
+        let refresh = || {
+            tip(
+                button::icon(icon::from_name("view-refresh-symbolic"))
+                    .on_press_maybe((!self.usage_probing).then_some(Message::UsageProbe)),
+                T.usage_check,
+                widget::tooltip::Position::Top,
+            )
+        };
+
+        let claude_status = self.usage_status.as_ref().map(|s| &s.claude);
+        let claude_desc = match claude_status {
+            Some(ClaudeStatus::Active(provider)) => format_limits(provider),
+            Some(ClaudeStatus::Configured) => T.usage_claude_configured.to_string(),
+            _ => T.usage_claude_hint.to_string(),
+        };
+        let needs_setup = matches!(claude_status, Some(ClaudeStatus::NeedsSetup { .. } | ClaudeStatus::NotFound));
+        let mut claude_controls = widget::Row::new().spacing(8).align_y(Alignment::Center);
+        if needs_setup {
+            claude_controls = claude_controls.push(
+                button::suggested(T.usage_claude_setup)
+                    .on_press_maybe((!self.claude_setting_up).then_some(Message::SetupClaude)),
+            );
+        }
+        claude_controls = claude_controls.push(refresh());
+
+        let mut sources = settings::section().add(
+            settings::item::builder("Claude Code")
+                .description(claude_desc)
+                .control(claude_controls),
+        );
+        if needs_setup {
+            let code_box = widget::container(text::caption(usage::CLAUDE_SNIPPET).font(iced::Font::MONOSPACE))
+                .padding([10, 12])
+                .width(Length::Fill)
+                .class(cosmic::theme::Container::custom(|theme| {
+                    let cosmic = theme.cosmic();
+                    let primary = cosmic.primary(theme.transparent);
+                    iced::widget::container::Style {
+                        background: Some(iced::Background::Color(primary.component.base.into())),
+                        text_color: Some(primary.on.into()),
+                        border: iced::Border {
+                            color: cosmic.bg_divider().into(),
+                            width: 1.0,
+                            radius: cosmic.corner_radii.radius_s.into(),
+                        },
+                        ..Default::default()
+                    }
+                }));
+            let snippet_row = widget::Row::new()
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .push(code_box)
+                .push(tip(
+                    button::icon(icon::from_name("edit-copy-symbolic"))
+                        .on_press(Message::Copy(usage::CLAUDE_SNIPPET.to_string())),
+                    T.copy,
+                    widget::tooltip::Position::Top,
+                ));
+            sources = sources.add(snippet_row);
+        }
+        if let Some(err) = &self.claude_setup_error {
+            let msg = err.clone();
+            sources = sources.add(widget::container(text::caption(msg)).class(cosmic::theme::Container::custom(|theme| {
+                iced::widget::container::Style {
+                    text_color: Some(theme.cosmic().destructive_color().into()),
+                    ..Default::default()
+                }
+            })));
+        }
+
+        let codex_desc = match self.usage_status.as_ref().map(|s| &s.codex) {
+            Some(CodexStatus::Active(provider)) => Some(format_limits(provider)),
+            Some(CodexStatus::Waiting) => Some(T.usage_codex_waiting.to_string()),
+            Some(CodexStatus::NotFound) => Some(T.usage_not_found.to_string()),
+            None => None,
+        };
+        let mut codex = settings::item::builder("Codex");
+        if let Some(desc) = codex_desc {
+            codex = codex.description(desc);
+        }
+        sources = sources.add(codex.control(refresh()));
+
+        vec![show.into(), sources.into()]
+    }
+
+    fn about(&self) -> Element<'_, Message> {
+        let link = |label: &'static str| {
+            settings::item_row(vec![
+                text::body(label).width(Length::Fill).into(),
+                icon::from_name("go-next-symbolic").size(16).into(),
+            ])
+        };
+        let links = [
+            (T.website, HOME.to_string()),
+            (T.report_problem, format!("{HOME}/issues")),
+            (T.help_translate, format!("{HOME}/tree/main/i18n")),
+        ];
+        let mut section = settings::section();
+        for (label, url) in links {
+            section = section.add(
+                button::custom(link(label))
+                    .class(cosmic::theme::Button::MenuItem)
+                    .padding(0)
+                    .width(Length::Fill)
+                    .on_press(Message::OpenUrl(url)),
+            );
+        }
+        settings::view_column(vec![
+            widget::Column::new()
+                .spacing(4)
+                .align_x(Alignment::Center)
+                .width(Length::Fill)
+                .push(icon::from_name(crate::APP_ID).size(96))
+                .push(text::title3("Orbit"))
+                .push(text::caption(format!("{} {}", T.version, env!("CARGO_PKG_VERSION"))))
+                .push(text::body(T.about_text).align_x(iced::alignment::Horizontal::Center))
+                .into(),
+            settings::section()
+                .add(settings::item(T.developer, text::body("Dániel Hánzs")))
+                .add(settings::item(T.license, text::body("GPL-3.0")))
+                .into(),
+            section.into(),
+            text::caption(T.trademark).into(),
+        ])
+        .into()
+    }
+}
+
+impl Application for Settings {
+    type Executor = cosmic::executor::Default;
+    type Flags = Flags;
+    type Message = Message;
+    const APP_ID: &'static str = crate::APP_ID;
+
+    fn core(&self) -> &app::Core {
+        &self.core
+    }
+
+    fn core_mut(&mut self) -> &mut app::Core {
+        &mut self.core
+    }
+
+    fn init(core: app::Core, flags: Flags) -> (Self, app::Task<Message>) {
+        let mut nav = nav_bar::Model::default();
+        for (page, icon_name) in [
+            (Page::Popup, "view-app-grid-symbolic"),
+            (Page::Panel, "preferences-panel-symbolic"),
+            (Page::About, "help-about-symbolic"),
+        ] {
+            nav.insert().text(page.title()).icon(icon::from_name(icon_name)).data(page);
+        }
+        nav.activate_position(0);
+        let prefs = Prefs::load_shared();
+        let mut settings = Self {
+            core,
+            nav,
+            city_input: prefs.weather_place.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
+            prefs,
+            sub: None,
+            scroll: widget::Id::unique(),
+            drag: None,
+            drag_over: None,
+            city_search: 0,
+            places: Vec::new(),
+            clock_input: String::new(),
+            clock_matches: Vec::new(),
+            usage_status: None,
+            usage_probing: false,
+            claude_setting_up: false,
+            claude_setup_error: None,
+        };
+        if let Some(card) = &flags.card {
+            settings.open_card(card);
+        }
+        let title = window_title();
+        settings.set_header_title(title.clone());
+        let title_task = match settings.core.main_window_id() {
+            Some(id) => settings.set_window_title(title, id),
+            None => Task::none(),
+        };
+        let probe_task = if settings.sub == Some(Sub::Card(Section::Usage)) {
+            settings.probe_usage()
+        } else {
+            Task::none()
+        };
+        (settings, Task::batch([title_task, probe_task]))
+    }
+
+    fn nav_model(&self) -> Option<&nav_bar::Model> {
+        Some(&self.nav)
+    }
+
+    fn on_nav_select(&mut self, id: nav_bar::Id) -> app::Task<Message> {
+        self.nav.activate(id);
+        self.sub = None;
+        self.drag = None;
+        self.drag_over = None;
+        self.scroll_top()
+    }
+
+    /// Opened again while open: brought up, on the card's page if named.
+    fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> app::Task<Message> {
+        let mut tasks = Vec::new();
+        if let cosmic::dbus_activation::Details::ActivateAction { action, .. } = &msg.msg {
+            self.open_card(action);
+            self.drag = None;
+            self.drag_over = None;
+            tasks.push(self.scroll_top());
+            if self.sub == Some(Sub::Card(Section::Usage)) {
+                tasks.push(self.probe_usage());
+            }
+        }
+        if let Some(token) = msg.activation_token {
+            tasks.push(cosmic::task::message(cosmic::Action::Cosmic(app::Action::Activate(token))));
+        }
+        Task::batch(tasks)
+    }
+
+    fn update(&mut self, message: Message) -> app::Task<Message> {
+        match message {
+            Message::Set(Change(change)) => self.change(|p| change(p)),
+            Message::Reload => {
+                let custom = std::mem::take(&mut self.prefs.custom);
+                self.prefs = Prefs::load_shared();
+                self.prefs.custom = custom;
+            }
+            Message::Sub(sub) => {
+                if self.sub != sub {
+                    self.sub = sub;
+                    self.drag = None;
+                    self.drag_over = None;
+                    if sub == Some(Sub::Card(Section::Usage)) {
+                        return Task::batch([self.scroll_top(), self.probe_usage()]);
+                    }
+                    return self.scroll_top();
+                }
+            }
+            Message::City(city) => {
+                self.city_input = city;
+                // Searched once typing pauses.
+                self.city_search += 1;
+                let search = self.city_search;
+                return Task::perform(tokio::time::sleep(std::time::Duration::from_millis(350)), move |()| {
+                    cosmic::Action::App(Message::SearchCity(search))
+                });
+            }
+            Message::SearchCity(search) => {
+                let query = self.city_input.trim().to_string();
+                if search != self.city_search || query.chars().count() < 2 {
+                    if query.is_empty() {
+                        self.places.clear();
+                    }
+                    return Task::none();
+                }
+                let language = i18n::language();
+                return Task::perform(weather::search(query, language), move |places| cosmic::Action::App(Message::Places(search, places)));
+            }
+            Message::Places(search, places) => {
+                if search == self.city_search {
+                    self.places = places;
+                }
+            }
+            Message::PickPlace(place) => {
+                self.city_input = place.name.clone();
+                self.places.clear();
+                self.change(|p| p.weather_place = Some(place));
+            }
+            Message::CitySubmit => {
+                // Enter takes the first match; an empty field, the time zone's city.
+                if self.city_input.trim().is_empty() {
+                    self.places.clear();
+                    self.change(|p| p.weather_place = None);
+                } else if let Some(place) = self.places.first().cloned() {
+                    return self.update(Message::PickPlace(place));
+                }
+            }
+            Message::ClockInput(input) => {
+                let wanted = input.trim().to_lowercase().replace(' ', "_");
+                self.clock_matches = if wanted.len() < 2 {
+                    Vec::new()
+                } else {
+                    jiff::tz::db()
+                        .available()
+                        .map(|name| name.as_str().to_string())
+                        .filter(|name| name.contains('/') && name.to_lowercase().contains(&wanted))
+                        .take(6)
+                        .collect()
+                };
+                self.clock_input = input;
+            }
+            Message::AddClock(zone) => {
+                self.clock_input.clear();
+                self.clock_matches.clear();
+                self.change(|p| {
+                    if !p.clocks.contains(&zone) {
+                        p.clocks.push(zone);
+                    }
+                });
+            }
+            Message::OpenUrl(url) => crate::host::spawn("xdg-open", &[url.as_str()]),
+            Message::DragStart(section) => {
+                self.drag = Some(section);
+                self.drag_over = Some(Drop::Card(section));
+            }
+            Message::DragOver(to) => {
+                if self.drag.is_some() {
+                    self.drag_over = to;
+                }
+            }
+            Message::DragEnd => {
+                // Let go where it was taken (a click), or outside: nothing moves.
+                if let (Some(card), Some(to)) = (self.drag.take(), self.drag_over.take())
+                    && to != Drop::Card(card)
+                {
+                    self.change(|p| drop_card(p, card, to));
+                }
+            }
+            Message::UsageProbe => return self.probe_usage(),
+            Message::UsageProbed(status) => {
+                self.usage_probing = false;
+                self.usage_status = Some(status);
+            }
+            Message::SetupClaude => {
+                if !self.claude_setting_up {
+                    self.claude_setting_up = true;
+                    self.claude_setup_error = None;
+                    return Task::perform(usage::setup_claude(), |r| cosmic::Action::App(Message::ClaudeSetupDone(r)));
+                }
+            }
+            Message::ClaudeSetupDone(res) => {
+                self.claude_setting_up = false;
+                match res {
+                    Ok(()) => {
+                        self.claude_setup_error = None;
+                        return self.probe_usage();
+                    }
+                    Err(err) => self.claude_setup_error = Some(err),
+                }
+            }
+            Message::Copy(text) => return iced::clipboard::write(text),
+        }
+        // The last card added (here or from the popup): nothing left to
+        // add, so back to the popup's page, where it now is.
+        if self.sub == Some(Sub::AddCards) && self.hidden().is_empty() {
+            self.sub = None;
+            self.drag = None;
+            self.drag_over = None;
+            return self.scroll_top();
+        }
+        Task::none()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        let changes = crate::config::prefs_changes().map(|()| Message::Reload);
+        if self.drag.is_none() {
+            return changes;
+        }
+        // A card let go anywhere.
+        let release = iced::event::listen_with(|event, _, _| match event {
+            iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
+            | iced::Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => {
+                Some(Message::DragEnd)
+            }
+            _ => None,
+        });
+        Subscription::batch([changes, release])
+    }
+
+    fn view(&self) -> Element<'_, Message> {
+        let column = widget::Column::new().spacing(12).max_width(800);
+        // A page under this one (a card's, from Popup or from Panel for the
+        // weather's place) has its own heading, with the way back.
+        let column = match self.sub {
+            Some(sub) => column.push(self.sub_page(sub)),
+            None => {
+                let page = self.page();
+                let body = match page {
+                    Page::Popup => self.popup(),
+                    Page::Panel => self.panel(),
+                    Page::About => self.about(),
+                };
+                column.push(text::title3(page.title())).push(body)
+            }
+        };
+        widget::scrollable(widget::container(column).padding([16, 24, 32, 24]).center_x(Length::Fill))
+            .id(self.scroll.clone())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+}
+
+/// "Orbit settings", as the popup's row names it, without its ellipsis.
+fn window_title() -> String {
+    T.orbit_settings.trim_end_matches(['…', '.']).trim_end().to_string()
+}
+
+/// One of a few, from a dropdown: for more than fit side by side.
+fn pick<V: Copy + PartialEq + Send + Sync + 'static>(
+    options: Vec<(V, &'static str)>,
+    now: V,
+    apply: fn(&mut Prefs, V),
+) -> Element<'static, Message> {
+    let selected = options.iter().position(|(v, _)| *v == now);
+    let (values, names): (Vec<V>, Vec<&'static str>) = options.into_iter().unzip();
+    widget::dropdown(names, selected, move |i| {
+        let v = values[i];
+        set(move |p| apply(p, v))
+    })
+    .into()
+}
+
+/// One of a few, side by side: all of them in sight, one click to try each.
+fn segments<V: Copy + PartialEq + Send + Sync + 'static>(
+    options: Vec<(V, &'static str)>,
+    now: V,
+    apply: fn(&mut Prefs, V),
+) -> Element<'static, Message> {
+    let mut row = widget::Row::new().spacing(2);
+    for (v, name) in options {
+        row = row.push(
+            button::custom(text::body(name))
+                .class(crate::style::segment(v == now))
+                .padding([5, 14])
+                .on_press(set(move |p| apply(p, v))),
+        );
+    }
+    widget::container(row).padding(2).class(crate::style::segments()).into()
+}
+
+/// A little screen, its panel along the top and the popup where the layout
+/// puts it, in the accent.
+fn screen_picture(layout: Layout) -> Element<'static, Message> {
+    let block = |accent: bool| {
+        widget::container(widget::space()).width(Length::Fill).height(Length::Fill).class(cosmic::theme::Container::custom(
+            move |theme| {
+                let cosmic = theme.cosmic();
+                let color: iced::Color = if accent {
+                    cosmic.accent_color().into()
+                } else {
+                    iced::Color::from(cosmic.background(theme.transparent).on).scale_alpha(0.3)
+                };
+                iced::widget::container::Style {
+                    background: Some(iced::Background::Color(color)),
+                    border: iced::Border { radius: 3.0.into(), ..Default::default() },
+                    ..Default::default()
+                }
+            },
+        ))
+    };
+    let gap = || widget::space().width(Length::Fill).height(Length::Fill);
+    let popup: Element<'static, Message> = match layout {
+        Layout::Dropdown => widget::Row::new()
+            .push(widget::container(gap()).width(Length::FillPortion(3)))
+            .push(
+                widget::Column::new()
+                    .width(Length::FillPortion(2))
+                    .push(widget::container(block(true)).height(Length::FillPortion(3)))
+                    .push(widget::container(gap()).height(Length::FillPortion(2))),
+            )
+            .push(widget::space().width(Length::Fixed(6.0)))
+            .into(),
+        Layout::Side => widget::Row::new()
+            .push(widget::container(gap()).width(Length::FillPortion(3)))
+            .push(widget::container(block(true)).width(Length::FillPortion(2)))
+            .into(),
+        Layout::Fullscreen => widget::container(block(true)).padding([0, 4, 4, 4]).into(),
+    };
+    let screen = widget::Column::new()
+        .spacing(3)
+        .push(widget::container(block(false)).height(Length::Fixed(5.0)))
+        .push(popup);
+    widget::container(screen)
+        .padding(4)
+        .width(Length::Fill)
+        .height(Length::Fixed(72.0))
+        .class(cosmic::theme::Container::custom(|theme| {
+            let cosmic = theme.cosmic();
+            iced::widget::container::Style {
+                background: Some(iced::Background::Color(cosmic.background(theme.transparent).base.into())),
+                border: iced::Border { color: cosmic.bg_divider().into(), width: 1.0, radius: cosmic.corner_radii.radius_s.into() },
+                ..Default::default()
+            }
+        }))
+        .into()
+}
+
+/// A row that opens a page under this one: its sign, its name, what is
+/// there now, and the arrow, as COSMIC Settings' rows to its sub-pages.
+fn go_next<'a>(title: &'a str, description: Option<String>, icon_name: &'static str, sub: Sub) -> Element<'a, Message> {
+    let mut item = settings::item::builder(title).icon(icon::from_name(icon_name).size(20));
+    if let Some(description) = description {
+        item = item.description(description);
+    }
+    button::custom(item.control(icon::from_name("go-next-symbolic").size(16)))
+        .class(cosmic::theme::Button::MenuItem)
+        .padding(0)
+        .width(Length::Fill)
+        .on_press(Message::Sub(Some(sub)))
+        .into()
+}
+
+fn switch(on: bool, apply: fn(&mut Prefs, bool)) -> Element<'static, Message> {
+    widget::toggler(on).on_toggle(move |on| set(move |p| apply(p, on))).into()
+}
+
+fn tip<'a>(
+    content: impl Into<Element<'a, Message>>,
+    hint: &'static str,
+    position: widget::tooltip::Position,
+) -> Element<'a, Message> {
+    widget::tooltip(content, text::caption(hint), position)
+        .delay(std::time::Duration::from_millis(500))
+        .into()
+}
+
+/// Moves a card where it was let go: before the card it was over (after
+/// it, when dragged down its own column), or to the end of a column.
+fn drop_card(p: &mut Prefs, card: Section, to: Drop) {
+    let Some(from) = p.sections.iter().position(|s| *s == card) else { return };
+    let column = match to {
+        Drop::Card(other) => p.column(other),
+        Drop::End(column) => column,
+    };
+    let down = match to {
+        Drop::Card(other) => p.column(card) == column && p.sections.iter().position(|s| *s == other) > Some(from),
+        Drop::End(_) => false,
+    };
+    p.sections.remove(from);
+    let at = match to {
+        Drop::Card(other) => p.sections.iter().position(|s| *s == other).map(|i| if down { i + 1 } else { i }),
+        Drop::End(_) => None,
+    };
+    match at {
+        Some(i) => p.sections.insert(i, card),
+        None => p.sections.push(card),
+    }
+    // Only put somewhere when there is more than one column to be in.
+    if p.columns() > 1 && p.column(card) != column {
+        p.placement.retain(|(s, _)| *s != card);
+        p.placement.push((card, column as u8));
+    }
+}
+
+fn show(section: Section, on: bool) -> Message {
+    set(move |p| {
+        p.sections.retain(|s| *s != section);
+        if on {
+            p.sections.push(section);
+        }
+    })
+}
+
+/// What a card shows, for one not on the popup yet.
+fn section_hint(section: Section) -> &'static str {
+    match section {
+        Section::Status => T.always_shown,
+        Section::Controls => T.card_controls_hint,
+        Section::Calendar => T.card_calendar_hint,
+        Section::Weather => T.card_weather_hint,
+        Section::Notifications => T.card_notifications_hint,
+        Section::Island => T.card_island_hint,
+        Section::Audio => T.card_audio_hint,
+        Section::System => T.card_system_hint,
+        Section::Tasks => T.card_tasks_hint,
+        Section::Clocks => T.clocks_hint,
+        Section::Notes => T.card_notes_hint,
+        Section::Docker => T.card_docker_hint,
+        Section::Services => T.card_services_hint,
+        Section::Usage => T.card_usage_hint,
+        Section::Ssh => T.card_ssh_hint,
+        Section::Ports => T.card_ports_hint,
+        Section::Vms => T.card_vms_hint,
+    }
+}
+
+fn has_settings(section: Section) -> bool {
+    matches!(section, Section::Weather | Section::Clocks | Section::Controls | Section::Usage)
+}
+
+/// The card's sign in the layout.
+fn section_icon(section: Section) -> &'static str {
+    match section {
+        Section::Status => "system-shutdown-symbolic",
+        Section::Controls => "view-grid-symbolic",
+        Section::Calendar => "x-office-calendar-symbolic",
+        Section::Weather => "weather-few-clouds-symbolic",
+        Section::Notifications => "preferences-system-notifications-symbolic",
+        Section::Island => "media-playback-start-symbolic",
+        Section::Audio => "audio-volume-high-symbolic",
+        Section::System => "utilities-system-monitor-symbolic",
+        Section::Tasks => "checkbox-checked-symbolic",
+        Section::Clocks => "preferences-system-time-symbolic",
+        Section::Notes => "accessories-text-editor-symbolic",
+        Section::Docker => "package-x-generic-symbolic",
+        Section::Services => "system-run-symbolic",
+        Section::Usage => "dialog-information-symbolic",
+        Section::Ssh => "utilities-terminal-symbolic",
+        Section::Ports => "network-wired-symbolic",
+        Section::Vms => "computer-symbolic",
+    }
+}
+
+fn measures(list: &[Measure]) -> Vec<(Measure, &'static str)> {
+    list.iter().map(|&m| (m, measure_name(m))).collect()
+}
+
+fn measure_name(measure: Measure) -> &'static str {
+    match measure {
+        Measure::Off => T.off,
+        Measure::Temperature => T.measure_temperature,
+        Measure::Chance => T.measure_chance,
+        Measure::Amount => T.measure_amount,
+        Measure::Wind => T.wind,
+        Measure::Humidity => T.humidity,
+        Measure::Uv => T.uv_index,
+    }
+}
+
+fn detail_name(detail: Detail) -> &'static str {
+    match detail {
+        Detail::FeelsLike => T.feels_like,
+        Detail::Wind => T.wind,
+        Detail::Humidity => T.humidity,
+        Detail::Uv => T.uv_index,
+        Detail::Sun => T.sun_times,
+    }
+}
+
+/// Opens the window from the applet: Orbit again, in a process of its own.
+pub fn open(card: Option<&str>) {
+    let exe = match std::env::current_exe() {
+        // Reinstalled while running: the new one, where the old one was.
+        Ok(exe) => std::path::PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)")),
+        Err(err) => return tracing::warn!("cannot find Orbit to open its settings: {err}"),
+    };
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--settings")
+        .args(card)
+        // The panel's connection is the applet's; the window gets the desktop's.
+        .env_remove("WAYLAND_SOCKET")
+        .env_remove("XDG_ACTIVATION_TOKEN")
+        .env_remove("DESKTOP_STARTUP_ID");
+    if crate::FORCED_TINY_SKIA.load(std::sync::atomic::Ordering::Relaxed) {
+        cmd.env_remove("ICED_BACKEND");
+    }
+    let result = cmd.spawn();
+    match result {
+        // Reaped by a thread, not left a zombie.
+        Ok(mut child) => {
+            std::thread::spawn(move || child.wait());
+        }
+        Err(err) => tracing::warn!("cannot open the settings: {err}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prefs(sections: &[Section], columns: u8) -> Prefs {
+        Prefs { sections: sections.to_vec(), columns: Some(columns), placement: Vec::new(), ..Prefs::default() }
+    }
+
+    #[test]
+    fn a_card_dropped_up_goes_before_and_down_goes_after() {
+        use Section::*;
+        let mut p = prefs(&[Status, Controls, Calendar, Weather], 1);
+        drop_card(&mut p, Weather, Drop::Card(Controls));
+        assert_eq!(p.sections, [Status, Weather, Controls, Calendar]);
+        // Onto the next one down: the two swap.
+        drop_card(&mut p, Weather, Drop::Card(Controls));
+        assert_eq!(p.sections, [Status, Controls, Weather, Calendar]);
+        drop_card(&mut p, Status, Drop::End(0));
+        assert_eq!(p.sections, [Controls, Weather, Calendar, Status]);
+        assert!(p.placement.is_empty(), "one column: put nowhere");
+    }
+
+    #[test]
+    fn a_card_dropped_in_another_column_stays_there() {
+        use Section::*;
+        let mut p = prefs(&[Status, Controls, Calendar, Weather], 2);
+        assert_eq!((p.column(Status), p.column(Calendar)), (0, 1));
+        drop_card(&mut p, Weather, Drop::Card(Controls));
+        assert_eq!(p.column(Weather), 0);
+        assert_eq!(p.sections, [Status, Weather, Controls, Calendar]);
+        drop_card(&mut p, Status, Drop::End(1));
+        assert_eq!(p.column(Status), 1);
+        assert_eq!(p.sections.last(), Some(&Status));
+    }
+}

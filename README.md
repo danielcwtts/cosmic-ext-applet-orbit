@@ -126,7 +126,8 @@ keyboard backlight.
   **AI usage** for developers
 
 The popup can open as a dropdown, a side panel or fullscreen. Click the pencil
-in the popup to choose tiles, cards and columns.
+in the popup for Orbit's settings window: tiles, cards, columns and each
+card's own settings.
 
 VPN and Wi-Fi passwords work without COSMIC Settings open. Orbit finds them in
 your keyring or asks you.
@@ -134,8 +135,9 @@ your keyring or asks you.
 <details>
 <summary><b>Showing Claude Code usage</b></summary>
 
-Orbit reads Codex limits by itself. For Claude Code, add this to
-`~/.claude/settings.json`:
+Orbit reads Codex limits by itself. For Claude Code, the **AI usage** page
+of Orbit's settings sets it up with a click (keeping a status line you
+have), or add this to `~/.claude/settings.json` yourself:
 
 ```json
 "statusLine": {

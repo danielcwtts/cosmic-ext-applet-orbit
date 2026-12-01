@@ -364,7 +364,8 @@ impl Prefs {
         prefs
     }
 
-    fn load_shared() -> Self {
+    /// What is saved in COSMIC's config, without what Orbit keeps privately.
+    pub fn load_shared() -> Self {
         let Some(c) = config() else { return Self::default() };
         if let Ok(prefs) = c.get::<Prefs>("prefs") {
             return prefs;
@@ -557,28 +558,36 @@ impl Flag {
     }
 }
 
-/// Fires when the COSMIC settings the tiles show change elsewhere.
+/// Fires when the COSMIC settings the tiles show change elsewhere
+/// (cosmic-comp's: the keyboard layouts).
 pub fn changes() -> cosmic::iced::Subscription<()> {
-    cosmic::iced::Subscription::run(|| {
-        cosmic::iced::stream::channel(4, async |out| {
-            // cosmic-comp's: the keyboard layouts.
-            let watchers: Vec<_> = [DND.0, DARK.0, "com.system76.CosmicComp"]
-                .into_iter()
-                .filter_map(|name| {
-                    let out = std::sync::Mutex::new(out.clone());
-                    Config::new(name, 1)
-                        .ok()?
-                        .watch(move |_, _| {
-                            if let Ok(mut out) = out.lock() {
-                                _ = out.try_send(());
-                            }
-                        })
-                        .ok()
-                })
-                .collect();
-            futures::future::pending::<()>().await;
-            drop(watchers);
-        })
+    cosmic::iced::Subscription::run(|| watch(&[DND.0, DARK.0, "com.system76.CosmicComp"]))
+}
+
+/// Fires when Orbit's settings are saved: by the settings window, or the applet.
+pub fn prefs_changes() -> cosmic::iced::Subscription<()> {
+    cosmic::iced::Subscription::run(|| watch(&[crate::APP_ID]))
+}
+
+fn watch(names: &'static [&'static str]) -> impl futures::Stream<Item = ()> {
+    cosmic::iced::stream::channel(4, async |out| {
+        let watchers: Vec<_> = names
+            .iter()
+            .copied()
+            .filter_map(|name| {
+                let out = std::sync::Mutex::new(out.clone());
+                Config::new(name, 1)
+                    .ok()?
+                    .watch(move |_, _| {
+                        if let Ok(mut out) = out.lock() {
+                            _ = out.try_send(());
+                        }
+                    })
+                    .ok()
+            })
+            .collect();
+        futures::future::pending::<()>().await;
+        drop(watchers);
     })
 }
 
