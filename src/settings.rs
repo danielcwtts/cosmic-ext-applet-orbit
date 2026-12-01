@@ -424,7 +424,7 @@ impl Settings {
             items.push(glyph(named("airplane-mode-symbolic"), true));
             items.push(glyph(crate::icons::dark_style(), true));
         }
-        items.push(glyph(crate::icons::battery(64.0, false), false));
+        items.push(glyph(crate::icons::battery(64.0, false, false), false));
         if p.sections.contains(&Section::Usage) && p.usage_panel {
             items.push(with_text(crate::icons::meter(42.0, 18.0), "42%".into()));
         }

@@ -18,7 +18,8 @@ rust-embed = "8"
 iced = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["image-without-codecs"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: a JSON file rewritten (Claude Code's settings) keeps its keys' order.
+serde_json = { version = "1", features = ["preserve_order"] }
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
     "applet",
     "dbus-config",

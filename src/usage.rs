@@ -134,8 +134,16 @@ async fn probe_codex() -> CodexStatus {
 
 /// Safely adds or wraps Orbit's status line copy command in `~/.claude/settings.json`.
 pub async fn setup_claude() -> Result<(), String> {
-    let existing = home(r#"if [ -f "$HOME/.claude/settings.json" ]; then cat "$HOME/.claude/settings.json"; fi"#, "").await;
-    let patched = patch_claude_settings(existing.as_deref())?;
+    // Told apart: no file yet, and a file that couldn't be read (no right to,
+    // or too slow), which must never be taken for none and written over.
+    let read = r#"f="$HOME/.claude/settings.json"; if [ -e "$f" ]; then printf 'FILE\n'; cat "$f"; else printf 'NONE\n'; fi"#;
+    let out = home(read, "").await.ok_or("~/.claude/settings.json could not be read; add the snippet manually.")?;
+    let existing = match out.split_once('\n') {
+        Some(("FILE", rest)) => Some(rest),
+        Some(("NONE", _)) | None if out.trim() == "NONE" => None,
+        _ => return Err("~/.claude/settings.json could not be read; add the snippet manually.".into()),
+    };
+    let patched = patch_claude_settings(existing)?;
     write_claude_settings(&patched).await
 }
 
@@ -184,7 +192,9 @@ fn patch_claude_settings(existing: Option<&str>) -> Result<String, String> {
 }
 
 async fn write_claude_settings(content: &str) -> Result<(), String> {
-    let script = r#"mkdir -p "$HOME/.claude" && tmp=$(mktemp "$HOME/.claude/settings.json.orbit.XXXXXX") && { cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$HOME/.claude/settings.json" || { rm -f "$tmp"; exit 1; }; }"#;
+    // Into the file a link points to (dotfiles), not over the link; next to
+    // it first, then moved in whole.
+    let script = r#"mkdir -p "$HOME/.claude" && f=$(readlink -f "$HOME/.claude/settings.json") && tmp=$(mktemp "$f.orbit.XXXXXX") && { cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; exit 1; }; }"#;
     let mut child = crate::host::command("sh")
         .args(["-c", script])
         .stdin(Stdio::piped())
