@@ -450,6 +450,12 @@ pub struct App {
     tapped: Option<(Tile, Instant)>,
     /// Newest first.
     notifications: Vec<Notification>,
+    /// Put off for later: out of sight, kept with the rest.
+    snoozed: Vec<Notification>,
+    /// Apps whose notifications are shown all, not only the newest.
+    groups_open: HashSet<String>,
+    /// The app whose group was last opened or closed: it folds.
+    group_toggled: Option<String>,
     /// The last notification key given.
     keys: u64,
 }
@@ -608,6 +614,11 @@ pub enum Message {
     NotificationOpen(u64),
     NotificationDismiss(u64),
     NotificationsClear,
+    NotificationSnooze(u64),
+    /// Its app's notifications kept no more, nor these.
+    NotificationMute(String),
+    NotificationsDismissApp(String),
+    NotificationGroup(String),
     NotificationsLoaded(Vec<Notification>),
     ToggleNotifications,
     System(Option<system::Sample>),
@@ -1630,6 +1641,21 @@ impl App {
         WIDTH * n + GAP * (n - 1.0)
     }
 
+    /// The notifications saved, the snoozed with them.
+    fn keep_notifications(&self) {
+        notifications::save(self.notifications.iter().chain(&self.snoozed));
+    }
+
+    /// Takes away an app's notifications (`None`: all), and lets the daemon
+    /// know of those still its.
+    fn drop_notifications(&mut self, app: Option<&str>) -> app::Task<Message> {
+        let gone = |n: &Notification| app.is_none_or(|a| n.app == a);
+        let live = self.notifications.iter().filter(|n| gone(n) && !n.restored).map(|n| n.id).collect();
+        self.notifications.retain(|n| !gone(n));
+        self.keep_notifications();
+        fire(notifications::dismiss(live))
+    }
+
     fn next_key(&mut self) -> u64 {
         self.keys += 1;
         self.keys
@@ -2086,6 +2112,9 @@ impl cosmic::Application for App {
             paged: Instant::now(),
             tapped: None,
             notifications: Vec::new(),
+            snoozed: Vec::new(),
+            groups_open: HashSet::new(),
+            group_toggled: None,
             keys: 0,
         };
         let mut tasks: Vec<_> = [
@@ -2554,6 +2583,19 @@ impl cosmic::Application for App {
                     self.ddc_due = None;
                     tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));
                 }
+                // Snoozed ones whose hour is up: back as new, the bell ringing.
+                if !self.snoozed.is_empty() {
+                    let back = notifications::due(&mut self.snoozed, std::time::SystemTime::now());
+                    if !back.is_empty() {
+                        for mut n in back {
+                            n.key = self.next_key();
+                            self.notified = Some((n.key, now));
+                            self.notifications.insert(0, n);
+                        }
+                        self.notifications.truncate(50);
+                        self.keep_notifications();
+                    }
+                }
                 for (_, length) in self.timers.iter().filter(|(ends, _)| *ends <= now) {
                     tasks.push(fire(desktop::notify(T.timer_done.to_string(), pomodoro::clock(*length))));
                 }
@@ -2810,27 +2852,33 @@ impl cosmic::Application for App {
             Message::Notification(_) if private() => {}
             Message::Notification(event) => {
                 match event {
+                    // Muted: left to COSMIC's popups.
+                    notifications::Event::New(n) if self.prefs.muted_apps.contains(&n.app) => return Task::none(),
                     notifications::Event::New(mut n) => {
                         // Only a live one with the id is replaced: kept ones' ids are old.
                         self.notifications.retain(|old| old.restored || old.id != n.id);
+                        self.snoozed.retain(|old| old.restored || old.id != n.id);
                         n.key = self.next_key();
                         self.notified = Some((n.key, Instant::now()));
                         self.notifications.insert(0, n);
                         self.notifications.truncate(50);
                     }
-                    notifications::Event::Closed(id) => self.notifications.retain(|n| n.restored || n.id != id),
+                    notifications::Event::Closed(id) => {
+                        self.notifications.retain(|n| n.restored || n.id != id);
+                        self.snoozed.retain(|n| n.restored || n.id != id);
+                    }
                     // Swiped off its popup: kept here, as phones keep them.
                     notifications::Event::Dismissed(id) => {
                         tracing::debug!("notification {id} swiped off its popup, kept");
                         return Task::none();
                     }
                 }
-                notifications::save(&self.notifications);
+                self.keep_notifications();
             }
             Message::NotificationOpen(key) => {
                 let Some(n) = self.notifications.iter().find(|n| n.key == key).cloned() else { return Task::none() };
                 self.notifications.retain(|n| n.key != key);
-                notifications::save(&self.notifications);
+                self.keep_notifications();
                 let close = self.close();
                 // A kept one is the daemon's no more: nothing is sent for it.
                 if n.restored {
@@ -2844,16 +2892,40 @@ impl cosmic::Application for App {
             Message::NotificationDismiss(key) => {
                 let live: Vec<u32> = self.notifications.iter().filter(|n| n.key == key && !n.restored).map(|n| n.id).collect();
                 self.notifications.retain(|n| n.key != key);
-                notifications::save(&self.notifications);
+                self.keep_notifications();
                 return fire(notifications::dismiss(live));
             }
-            Message::NotificationsClear => {
-                let live = self.notifications.drain(..).filter(|n| !n.restored).map(|n| n.id).collect();
-                notifications::save(&self.notifications);
-                return fire(notifications::dismiss(live));
+            Message::NotificationsClear => return self.drop_notifications(None),
+            Message::NotificationsDismissApp(app) => return self.drop_notifications(Some(&app)),
+            Message::NotificationSnooze(key) => {
+                if let Some(i) = self.notifications.iter().position(|n| n.key == key) {
+                    let mut n = self.notifications.remove(i);
+                    n.snoozed_until = Some(std::time::SystemTime::now() + notifications::SNOOZE);
+                    self.snoozed.push(n);
+                    self.keep_notifications();
+                }
+            }
+            Message::NotificationMute(app) => {
+                if !self.prefs.muted_apps.contains(&app) {
+                    self.pref(|p| p.muted_apps.push(app.clone()));
+                }
+                self.snoozed.retain(|n| n.app != app);
+                return self.drop_notifications(Some(&app));
+            }
+            Message::NotificationGroup(app) => {
+                if !self.groups_open.remove(&app) {
+                    self.groups_open.insert(app.clone());
+                }
+                self.toggled = Some(("notification-group", Instant::now()));
+                self.group_toggled = Some(app);
             }
             Message::NotificationsLoaded(_) if private() => {}
-            Message::NotificationsLoaded(mut kept) => {
+            Message::NotificationsLoaded(kept) => {
+                let (snoozed, mut kept): (Vec<_>, Vec<_>) = kept
+                    .into_iter()
+                    .filter(|n| !self.prefs.muted_apps.contains(&n.app))
+                    .partition(|n| n.snoozed_until.is_some());
+                self.snoozed.extend(snoozed);
                 for n in &mut kept {
                     n.key = self.next_key();
                 }

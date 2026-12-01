@@ -734,49 +734,88 @@ impl App {
         if count == 0 {
             list = list.push(container(text::caption(T.no_notifications)).padding([0, 4, 4, 4]));
         }
-        for n in self.notifications.iter().take(20) {
-            let image: Element<'_, Message> = if n.icon.starts_with('/') {
-                widget::image(n.icon.as_str()).width(24).height(24).into()
-            } else if n.icon.is_empty() {
-                icon::from_name("dialog-information-symbolic").size(24).into()
-            } else {
-                icon::from_name(n.icon.as_str()).size(24).into()
-            };
-            let when = jiff::Timestamp::try_from(n.time)
-                .ok()
-                .map(|t| t.to_zoned(jiff::tz::TimeZone::system()))
-                .map(|z| if z.date() == self.now.date() { i18n::clock(z.time()) } else { i18n::short_date(z.date()) })
-                .unwrap_or_default();
-            let mut info = widget::Column::new()
-                .push(
-                    widget::Row::new()
-                        .spacing(6)
-                        .push(text::caption(n.app.as_str()).width(Length::Fill))
-                        .push(text::caption(when)),
-                )
-                .push(text::body(n.summary.as_str()).font(cosmic::font::bold()));
-            if !n.body.is_empty() {
-                info = info.push(text::caption(n.body.as_str()));
+        // One app's several under its name, the newest shown and the rest folded.
+        for group in notifications::groups(&self.notifications).into_iter().take(20) {
+            let newest = group[0];
+            if group.len() == 1 {
+                list = list.push(self.notification_row(newest, true));
+                continue;
             }
-            let card = button::custom(
+            let app = newest.app.as_str();
+            let open = self.groups_open.contains(app);
+            let shown = if self.group_toggled.as_deref() == Some(app) {
+                self.openness("notification-group", open)
+            } else if open {
+                1.0
+            } else {
+                0.0
+            };
+            let head = button::custom(
                 widget::Row::new()
-                    .spacing(10)
-                    .push(image)
-                    .push(container(info).width(Length::Fill))
-                    .push(button::icon(icon::from_name("window-close-symbolic")).padding(2).on_press(Message::NotificationDismiss(n.key))),
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(notification_icon(newest, 16))
+                    .push(text::body(app).font(cosmic::font::bold()).width(Length::Fill).wrapping(iced::widget::text::Wrapping::None))
+                    .push(text::caption(group.len().to_string()))
+                    .push(small_button("notification-disabled-symbolic", i18n::using("mute-app", &[newest.app.clone()]), Message::NotificationMute(newest.app.clone())))
+                    .push(small_button("edit-clear-all-symbolic", T.dismiss_app.to_string(), Message::NotificationsDismissApp(newest.app.clone())))
+                    .push(self.chevron(shown)),
             )
             .class(style::flat())
-            .padding(8)
+            .padding([4, 8])
             .width(Length::Fill)
-            .on_press(Message::NotificationOpen(n.key));
-            // Just come: unfolding into the list.
-            let shown = match self.notified {
-                Some((key, at)) if key == n.key && self.prefs.animate => sky::ease(at.elapsed().as_secs_f32(), 0.35),
-                _ => 1.0,
-            };
-            list = list.push(fold(card.into(), shown, 80.0));
+            .on_press(Message::NotificationGroup(newest.app.clone()));
+            let mut column = widget::Column::new().spacing(4).push(head).push(self.notification_row(newest, false));
+            if shown > 0.0 {
+                let rest = group[1..].iter().fold(widget::Column::new().spacing(4), |c, n| c.push(self.notification_row(n, false)));
+                column = column.push(fold(rest.into(), shown, 80.0 * (group.len() - 1) as f32));
+            }
+            list = list.push(column);
         }
         widget::Column::new().push(head).push(fold(list.into(), shown, 400.0)).into()
+    }
+
+    /// A notification: a click opens it; small buttons put it off, mute its
+    /// app (when on its own) or dismiss it.
+    fn notification_row<'a>(&'a self, n: &'a Notification, alone: bool) -> Element<'a, Message> {
+        let when = jiff::Timestamp::try_from(n.time)
+            .ok()
+            .map(|t| t.to_zoned(jiff::tz::TimeZone::system()))
+            .map(|z| if z.date() == self.now.date() { i18n::clock(z.time()) } else { i18n::short_date(z.date()) })
+            .unwrap_or_default();
+        let mut info = widget::Column::new()
+            .push(
+                widget::Row::new()
+                    .spacing(6)
+                    .push(text::caption(n.app.as_str()).width(Length::Fill))
+                    .push(text::caption(when)),
+            )
+            .push(text::body(n.summary.as_str()).font(cosmic::font::bold()));
+        if !n.body.is_empty() {
+            info = info.push(text::caption(n.body.as_str()));
+        }
+        let mut buttons = widget::Row::new().push(small_button("alarm-symbolic", T.snooze_hour.to_string(), Message::NotificationSnooze(n.key)));
+        if alone && !n.app.is_empty() {
+            buttons = buttons.push(small_button("notification-disabled-symbolic", i18n::using("mute-app", &[n.app.clone()]), Message::NotificationMute(n.app.clone())));
+        }
+        buttons = buttons.push(button::icon(icon::from_name("window-close-symbolic")).padding(2).on_press(Message::NotificationDismiss(n.key)));
+        let card = button::custom(
+            widget::Row::new()
+                .spacing(10)
+                .push(notification_icon(n, 24))
+                .push(container(info).width(Length::Fill))
+                .push(buttons),
+        )
+        .class(style::flat())
+        .padding(8)
+        .width(Length::Fill)
+        .on_press(Message::NotificationOpen(n.key));
+        // Just come: unfolding into the list.
+        let shown = match self.notified {
+            Some((key, at)) if key == n.key && self.prefs.animate => sky::ease(at.elapsed().as_secs_f32(), 0.35),
+            _ => 1.0,
+        };
+        fold(card.into(), shown, 80.0)
     }
 
     /// Sound on a card: output and microphone levels, each with its device
@@ -1563,6 +1602,22 @@ fn equalizer(t: f32) -> Element<'static, Message> {
             )
         })
         .into()
+}
+
+/// A notification's icon: its app's, or the file it came with.
+fn notification_icon(n: &Notification, size: u16) -> Element<'_, Message> {
+    if n.icon.starts_with('/') {
+        widget::image(n.icon.as_str()).width(size).height(size).into()
+    } else if n.icon.is_empty() {
+        icon::from_name("dialog-information-symbolic").size(size).into()
+    } else {
+        icon::from_name(n.icon.as_str()).size(size).into()
+    }
+}
+
+/// A small icon button on a row, its name on hover.
+fn small_button(icon_name: &'static str, tip: String, message: Message) -> Element<'static, Message> {
+    widget::tooltip(button::icon(icon::from_name(icon_name)).padding(2).on_press(message), text::caption(tip), widget::tooltip::Position::Top).into()
 }
 
 /// A card's inside as far open as `shown`, 0 to 1: cut off below that much

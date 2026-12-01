@@ -286,6 +286,8 @@ pub struct Prefs {
     pub columns: Option<u8>,
     /// Parts put in another column than their own.
     pub placement: Vec<(Section, u8)>,
+    /// Apps whose notifications Orbit neither keeps nor counts, by name.
+    pub muted_apps: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -336,6 +338,7 @@ impl Default for Prefs {
             columns: None,
             clocks: Vec::new(),
             placement: Vec::new(),
+            muted_apps: Vec::new(),
         }
     }
 }
