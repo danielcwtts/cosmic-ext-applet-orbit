@@ -8,9 +8,11 @@
 //! never reaches them. A button release ends the transaction: before a
 //! mostly sideways scroll, this wrapper hands the page one, of a button no
 //! one has, so the scroll then goes to what's under the pointer.
+//!
+//! The popup's content passes through here, so Space is made Enter here too.
 
 use cosmic::iced::{
-    Event, Length, Rectangle, Size, Vector,
+    Event, Length, Rectangle, Size, Vector, keyboard,
     advanced::{
         Clipboard, Layout, Shell, layout, mouse, overlay, renderer,
         widget::{Operation, Tree, Widget, tree},
@@ -102,6 +104,24 @@ impl<Message, Theme, Renderer: renderer::Renderer> Widget<Message, Theme, Render
             self.0.as_widget_mut().update(tree, &release, layout, cursor, renderer, clipboard, shell, viewport);
         }
         self.0.as_widget_mut().update(tree, event, layout, cursor, renderer, clipboard, shell, viewport);
+        // Space presses the focused button, as Enter does: libcosmic's
+        // buttons know only Enter. Not when a text field typed it.
+        if let Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Character(c), modifiers, location, repeat, .. }) = event
+            && c == " "
+            && !shell.is_event_captured()
+        {
+            let enter = keyboard::Key::Named(keyboard::key::Named::Enter);
+            let enter = Event::Keyboard(keyboard::Event::KeyPressed {
+                key: enter.clone(),
+                modified_key: enter,
+                physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Enter),
+                location: *location,
+                modifiers: *modifiers,
+                text: None,
+                repeat: *repeat,
+            });
+            self.0.as_widget_mut().update(tree, &enter, layout, cursor, renderer, clipboard, shell, viewport);
+        }
     }
 
     fn mouse_interaction(
