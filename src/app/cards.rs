@@ -336,7 +336,9 @@ impl App {
             return head;
         }
         let south = self.prefs.weather_place.as_ref().is_some_and(|p| p.latitude < 0.0);
-        let season = sky::Season::of(self.now.month(), south);
+        // ORBIT_MONTH=1..12 shows another month's (to look at them all).
+        let month = std::env::var("ORBIT_MONTH").ok().and_then(|m| m.parse().ok()).unwrap_or(self.now.month());
+        let season = sky::Season::of(month, south);
         container(
             iced::widget::Stack::new()
                 .push(head)

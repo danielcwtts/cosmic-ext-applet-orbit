@@ -110,6 +110,10 @@ Options:
   `find:<text>` searches the services card for that
 - a page: `displays`, `network`, `bluetooth-page`, `keepawake`
 
+`ORBIT_MONTH=1`…`12` shows that month's picture behind the calendar's head
+(snow in January, hearts in February, … shooting stars in August), whatever
+the date.
+
 The settings window is its own: `cosmic-ext-applet-orbit --settings [page]`,
 where the page is `tiles` or a card's name (`weather`, `clocks`, `usage`,
 `controls`).
