@@ -2321,7 +2321,7 @@ fn has_settings(section: Section) -> bool {
 }
 
 /// The card's sign in the layout.
-fn section_icon(section: Section) -> &'static str {
+pub(crate) fn section_icon(section: Section) -> &'static str {
     match section {
         Section::Status => "system-shutdown-symbolic",
         Section::Controls => "view-grid-symbolic",

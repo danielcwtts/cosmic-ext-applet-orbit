@@ -340,3 +340,4 @@ trigger-battery = When the battery drops below
 this-week = This week
 charge-alert = Tell me when charged
 charged-unplug = Charged — you can unplug
+no-matches = No matches
