@@ -346,3 +346,7 @@ good-morning = Hyvää huomenta
 good-afternoon = Hyvää iltapäivää
 good-evening = Hyvää iltaa
 good-night = Hyvää yötä
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

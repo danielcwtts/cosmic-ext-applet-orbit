@@ -400,6 +400,10 @@ strings!(
     good_afternoon,
     good_evening,
     good_night,
+    scenery_hint,
+    scenery_head,
+    scenery_card,
+    calendars,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

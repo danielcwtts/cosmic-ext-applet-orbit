@@ -346,3 +346,7 @@ good-morning = မင်္ဂလာနံနက်ခင်းပါ
 good-afternoon = မင်္ဂလာနေ့လယ်ခင်းပါ
 good-evening = မင်္ဂလာညနေခင်းပါ
 good-night = မင်္ဂလာညပါ
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

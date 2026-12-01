@@ -4,6 +4,7 @@
 //! island, and the cards turned on in the editor.
 
 use super::*;
+use crate::config::Scenery;
 
 impl App {
     pub(super) fn month_grid(&self) -> Element<'_, Message> {
@@ -106,8 +107,10 @@ impl App {
         .padding(12)
         .width(Length::Fill)
         .on_press(Message::ToggleCalendar);
+        let whole = self.prefs.calendar_scenery == Scenery::Card;
+        let head: Element<'_, Message> = if whole { head.into() } else { self.snowing(head.into()) };
         if shown <= 0.0 {
-            return self.snowing(head.into());
+            return if whole { self.snowing(head) } else { head };
         }
         // A month turned to comes in from its side.
         let (forward, slide) = match self.month_turned {
@@ -172,13 +175,9 @@ impl App {
                 }
             }
         }
-        // Open: the month's picture over the whole card, as it goes anyway.
-        self.snowing(
-            widget::Column::new()
-                .push(head)
-                .push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0))
-                .into(),
-        )
+        let card = widget::Column::new().push(head).push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0)).into();
+        // Open: the month's picture over the whole card, if so set.
+        if whole { self.snowing(card) } else { card }
     }
 
     /// What's running that speaks up: the music, who records.
@@ -332,7 +331,7 @@ impl App {
     /// open) while the cards move, fading away as they stop.
     /// South of the equator (the weather's place says) the other way round.
     fn snowing<'a>(&self, head: Element<'a, Message>) -> Element<'a, Message> {
-        let Some(t) = self.moving() else { return head };
+        let Some(t) = self.moving().filter(|_| self.prefs.calendar_scenery != Scenery::Off) else { return head };
         let fade = ((MOTION.as_secs_f32() - t) / 2.0).min(1.0);
         if fade <= 0.0 {
             return head;
@@ -492,8 +491,10 @@ impl App {
         .padding(12)
         .width(Length::Fill)
         .on_press(Message::ToggleWeather);
+        let whole = self.prefs.weather_scenery == Scenery::Card;
+        let head: Element<'_, Message> = if whole { head.into() } else { self.backdrop(w, head.into()) };
         if shown <= 0.0 {
-            return self.backdrop(w, head.into());
+            return if whole { self.backdrop(w, head) } else { head };
         }
         // The card's inside: the popup's width, less the one surface's padding and its own.
         let inside = WIDTH - if self.prefs.islands { 0.0 } else { 28.0 } - 24.0;
@@ -507,12 +508,13 @@ impl App {
             column = column.push(container(hours).padding([0, 12, 8, 12])).push(widget::divider::horizontal::light());
         }
         let body = column.push(container(self.day_list(w)).padding([8, 12, 12, 12]));
-        self.backdrop(w, widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).into())
+        let card = widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).into();
+        if whole { self.backdrop(w, card) } else { card }
     }
 
     /// The weather now moving faintly behind its card, closed or open.
     fn backdrop<'a>(&self, w: &Weather, card: Element<'a, Message>) -> Element<'a, Message> {
-        let Some(t) = self.moving() else { return card };
+        let Some(t) = self.moving().filter(|_| self.prefs.weather_scenery != Scenery::Off) else { return card };
         // The place's time now: the forecast's, plus since it was asked for.
         let at = self.weather_read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at);
         let today = w.days.first();

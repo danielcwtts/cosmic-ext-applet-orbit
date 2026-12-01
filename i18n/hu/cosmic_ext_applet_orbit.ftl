@@ -346,3 +346,7 @@ good-morning = Jó reggelt
 good-afternoon = Jó napot
 good-evening = Jó estét
 good-night = Jó éjszakát
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

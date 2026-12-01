@@ -346,3 +346,7 @@ good-morning = Buongiorno
 good-afternoon = Buon pomeriggio
 good-evening = Buonasera
 good-night = Buonanotte
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

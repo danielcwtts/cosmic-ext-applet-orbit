@@ -346,3 +346,7 @@ good-morning = ਸ਼ੁਭ ਸਵੇਰ
 good-afternoon = ਸ਼ੁਭ ਦੁਪਹਿਰ
 good-evening = ਸ਼ੁਭ ਸ਼ਾਮ
 good-night = ਸ਼ੁਭ ਰਾਤ
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

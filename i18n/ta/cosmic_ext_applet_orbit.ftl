@@ -346,3 +346,7 @@ good-morning = காலை வணக்கம்
 good-afternoon = மதிய வணக்கம்
 good-evening = மாலை வணக்கம்
 good-night = இரவு வணக்கம்
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

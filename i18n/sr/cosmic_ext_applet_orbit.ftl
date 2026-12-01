@@ -346,3 +346,7 @@ good-morning = Добро јутро
 good-afternoon = Добар дан
 good-evening = Добро вече
 good-night = Лаку ноћ
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

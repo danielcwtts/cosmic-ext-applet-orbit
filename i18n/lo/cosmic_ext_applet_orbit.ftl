@@ -346,3 +346,7 @@ good-morning = ສະບາຍດີຕອນເຊົ້າ
 good-afternoon = ສະບາຍດີຕອນບ່າຍ
 good-evening = ສະບາຍດີຕອນແລງ
 good-night = ລາຕີສະຫວັດ
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

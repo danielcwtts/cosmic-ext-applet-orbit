@@ -346,3 +346,7 @@ good-morning = Bună dimineața
 good-afternoon = Bună ziua
 good-evening = Bună seara
 good-night = Noapte bună
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

@@ -346,3 +346,7 @@ good-morning = Bon dia
 good-afternoon = Bona tarda
 good-evening = Bon vespre
 good-night = Bona nit
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

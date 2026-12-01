@@ -140,6 +140,9 @@ pub(crate) async fn open_all(
         .await?
         .get_managed_objects()
         .await?;
+    // Calendars turned off in Orbit's settings (its own choice; GNOME's
+    // and the others' stay as they are).
+    let hidden = if kind == "Calendar" { crate::config::Prefs::load_shared().hidden_calendars } else { Vec::new() };
     let mut opened = Vec::new();
     for ifaces in objects.values() {
         let Some((_, props)) =
@@ -150,7 +153,7 @@ pub(crate) async fn open_all(
         let props: &HashMap<String, OwnedValue> = props;
         let string = |key: &str| props.get(key).and_then(|v| String::try_from(v.try_clone().ok()?).ok());
         let (Some(uid), Some(data)) = (string("UID"), string("Data")) else { continue };
-        if !is_shown(&data, kind) {
+        if !is_shown(&data, kind) || hidden.contains(&uid) {
             continue;
         }
         match open(conn, &uid, method).await {
@@ -297,6 +300,74 @@ fn is_shown(keyfile: &str, kind: &str) -> bool {
         }
     }
     of_kind && enabled && selected
+}
+
+/// A calendar for the settings' list: its id, name, account and color.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    pub uid: String,
+    pub name: String,
+    /// The account it's in ("Google: me@…"); empty for the computer's own.
+    pub account: String,
+    /// "#rrggbb", as the calendar app set it.
+    pub color: Option<String>,
+}
+
+/// Every calendar shown in GNOME's apps, Orbit's hidden ones too.
+pub async fn calendars() -> Vec<Listed> {
+    let Ok(conn) = crate::bus::session().await else { return Vec::new() };
+    let objects = async {
+        zbus::fdo::ObjectManagerProxy::builder(&conn)
+            .destination(SOURCES)?
+            .path("/org/gnome/evolution/dataserver/SourceManager")?
+            .build()
+            .await?
+            .get_managed_objects()
+            .await
+    };
+    let Ok(objects) = objects.await else { return Vec::new() };
+    // Every source's uid, keyfile.
+    let sources: Vec<(String, String)> = objects
+        .values()
+        .filter_map(|ifaces| {
+            let (_, props) = ifaces.iter().find(|(name, _)| name.as_str() == "org.gnome.evolution.dataserver.Source")?;
+            let string = |key: &str| props.get(key).and_then(|v| String::try_from(v.try_clone().ok()?).ok());
+            Some((string("UID")?, string("Data")?))
+        })
+        .collect();
+    let mut found: Vec<Listed> = sources
+        .iter()
+        .filter(|(_, data)| is_shown(data, "Calendar"))
+        .map(|(uid, data)| {
+            let (name, parent, color) = describe(data);
+            let account = parent
+                .and_then(|p| sources.iter().find(|(u, _)| *u == p))
+                .map(|(_, d)| describe(d).0)
+                .unwrap_or_default();
+            Listed { uid: uid.clone(), name, account, color }
+        })
+        .collect();
+    found.sort_by(|a, b| (a.uid.starts_with("system-"), &a.account, &a.name).cmp(&(b.uid.starts_with("system-"), &b.account, &b.name)));
+    found
+}
+
+/// A source keyfile's display name, its parent's uid and its calendar color.
+fn describe(keyfile: &str) -> (String, Option<String>, Option<String>) {
+    let (mut section, mut name, mut parent, mut color) = ("", String::new(), None, None);
+    for line in keyfile.lines().map(str::trim) {
+        if let Some(s) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = s;
+        } else if let Some((key, value)) = line.split_once('=') {
+            let value = value.trim();
+            match (section, key.trim()) {
+                ("Data Source", "DisplayName") => name = value.to_string(),
+                ("Data Source", "Parent") if !value.is_empty() => parent = Some(value.to_string()),
+                ("Calendar", "Color") if value.starts_with('#') => color = Some(value.to_string()),
+                _ => {}
+            }
+        }
+    }
+    (name, parent, color)
 }
 
 /// Opens a calendar or task list: the bus and path to ask it at.
@@ -458,6 +529,13 @@ fn time(value: &str, params: &str, tz: &TimeZone) -> Option<civil::Time> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn describes_a_source() {
+        let keyfile = "[Data Source]\nDisplayName=Work\nEnabled=true\nParent=google-1\n\n[Calendar]\nBackendName=caldav\nColor=#62a0ea\nSelected=true\n";
+        assert_eq!(describe(keyfile), ("Work".into(), Some("google-1".into()), Some("#62a0ea".into())));
+        assert_eq!(describe("[Data Source]\nDisplayName=Personal\nParent=\n"), ("Personal".into(), None, None));
+    }
 
     #[test]
     fn parses_events() {

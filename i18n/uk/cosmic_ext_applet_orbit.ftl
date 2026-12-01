@@ -346,3 +346,7 @@ good-morning = Доброго ранку
 good-afternoon = Добрий день
 good-evening = Добрий вечір
 good-night = Доброї ночі
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

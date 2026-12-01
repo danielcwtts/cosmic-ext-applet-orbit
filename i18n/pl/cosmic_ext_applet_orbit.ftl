@@ -346,3 +346,7 @@ good-morning = Dzień dobry
 good-afternoon = Dzień dobry
 good-evening = Dobry wieczór
 good-night = Dobranoc
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

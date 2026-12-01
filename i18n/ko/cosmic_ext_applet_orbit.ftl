@@ -346,3 +346,7 @@ good-morning = 좋은 아침이에요
 good-afternoon = 좋은 오후예요
 good-evening = 좋은 저녁이에요
 good-night = 좋은 밤이에요
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

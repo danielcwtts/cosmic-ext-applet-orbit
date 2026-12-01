@@ -346,3 +346,7 @@ good-morning = God morgon
 good-afternoon = God ettermiddag
 good-evening = God kveld
 good-night = God natt
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

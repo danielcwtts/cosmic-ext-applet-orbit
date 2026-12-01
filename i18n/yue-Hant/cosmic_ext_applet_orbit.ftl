@@ -346,3 +346,7 @@ good-morning = 早晨
 good-afternoon = 午安
 good-evening = 晚上好
 good-night = 晚安
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

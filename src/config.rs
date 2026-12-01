@@ -212,6 +212,17 @@ pub enum Measure {
     Uv,
 }
 
+/// Where a card's moving picture goes: the weather's sky, the calendar's
+/// month (while the cards move after opening).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Scenery {
+    Off,
+    /// Behind its head only, open or not.
+    Head,
+    /// Behind the whole card when it's open.
+    Card,
+}
+
 /// What the weather's bar says in each stretch of one weather.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BarLabel {
@@ -359,6 +370,10 @@ pub struct Prefs {
     pub weather_open: bool,
     /// The forecast's hours shown, and how many (up to 48).
     pub weather_hourly: bool,
+    pub weather_scenery: Scenery,
+    pub calendar_scenery: Scenery,
+    /// Calendars (their EDS uids) Orbit doesn't show.
+    pub hidden_calendars: Vec<String>,
     pub weather_hours: u8,
     pub weather_style: HourStyle,
     /// Under each hour, or each label of the bar.
@@ -436,6 +451,9 @@ impl Default for Prefs {
             usage_panel: true,
             weather_open: false,
             weather_hourly: true,
+            weather_scenery: Scenery::Card,
+            calendar_scenery: Scenery::Card,
+            hidden_calendars: Vec::new(),
             weather_hours: 24,
             weather_style: HourStyle::Bar,
             weather_hour_measure: Measure::Chance,

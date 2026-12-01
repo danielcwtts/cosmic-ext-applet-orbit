@@ -346,3 +346,7 @@ good-morning = Chào buổi sáng
 good-afternoon = Chào buổi chiều
 good-evening = Chào buổi tối
 good-night = Chào buổi tối
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

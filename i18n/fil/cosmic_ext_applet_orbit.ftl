@@ -346,3 +346,7 @@ good-morning = Magandang umaga
 good-afternoon = Magandang hapon
 good-evening = Magandang gabi
 good-night = Magandang gabi
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

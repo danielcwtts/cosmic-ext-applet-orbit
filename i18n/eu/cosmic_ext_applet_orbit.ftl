@@ -346,3 +346,7 @@ good-morning = Egun on
 good-afternoon = Arratsalde on
 good-evening = Gabon
 good-night = Gabon
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

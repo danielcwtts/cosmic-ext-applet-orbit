@@ -139,6 +139,11 @@ pub enum Message {
     CancelCustom,
     Suggestions(Vec<Suggestion>),
     KdeConnect(bool),
+    /// The calendars there are, for the calendar card's page.
+    Calendars(Vec<crate::calendar::Listed>),
+    /// A calendar shown on the card (true) or not, by its uid.
+    ShowCalendar(String, bool),
+    AddCalendar,
     AddSuggestion(Suggestion),
     /// Scenes: one opened to change (none: a new one), the form as
     /// changed, kept or not; a suggested one added as it is.
@@ -205,6 +210,8 @@ pub struct Settings {
     suggestions: Vec<Suggestion>,
     /// KDE Connect there: the phone card offered.
     kdeconnect: bool,
+    /// The calendars there are (read as the calendar's page opens).
+    calendars: Vec<crate::calendar::Listed>,
     /// A scene being made or changed.
     scene_form: Option<Scene>,
     /// The user's script cards, kept as their tiles are; one being changed
@@ -905,7 +912,13 @@ impl Settings {
         match sub {
             Sub::Card(Section::Weather) => {
                 column.push(text::caption(T.weather_hint).into());
+                column.push(scenery(self.prefs.weather_scenery, |p, v| p.weather_scenery = v));
                 column.extend(self.weather());
+            }
+            Sub::Card(Section::Calendar) => {
+                column.push(text::caption(T.card_calendar_hint).into());
+                column.push(self.calendar_list());
+                column.push(scenery(self.prefs.calendar_scenery, |p, v| p.calendar_scenery = v));
             }
             Sub::Card(Section::Clocks) => {
                 column.push(text::caption(T.clocks_hint).into());
@@ -1601,6 +1614,7 @@ impl Application for Settings {
             orbiting: None,
             suggestions: Vec::new(),
             kdeconnect: false,
+            calendars: Vec::new(),
             scene_form: None,
         };
         if let Some(card) = &flags.card {
@@ -1619,7 +1633,7 @@ impl Application for Settings {
         };
         let suggestions = Task::perform(Suggestion::installed(), |found| cosmic::Action::App(Message::Suggestions(found)));
         let kdeconnect = Task::perform(crate::phone::installed(), |found| cosmic::Action::App(Message::KdeConnect(found)));
-        (settings, Task::batch([title_task, probe_task, suggestions, kdeconnect]))
+        (settings, Task::batch([title_task, probe_task, suggestions, kdeconnect, read_calendars()]))
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
@@ -1797,6 +1811,15 @@ impl Application for Settings {
             Message::CancelScript => self.script_form = None,
             Message::Suggestions(found) => self.suggestions = found,
             Message::KdeConnect(found) => self.kdeconnect = found,
+            Message::Calendars(found) => self.calendars = found,
+            Message::ShowCalendar(uid, on) => self.change(move |p| {
+                p.hidden_calendars.retain(|u| *u != uid);
+                if !on {
+                    p.hidden_calendars.push(uid);
+                }
+            }),
+            // Accounts added there show up here when the page opens again.
+            Message::AddCalendar => crate::host::spawn("gnome-online-accounts-gtk", &[]),
             Message::AddSuggestion(s) => self.change_custom(move |custom, p| {
                 let id = custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
                 custom.push(Custom { id, name: s.name.to_string(), command: s.command.to_string(), icon: s.icon.to_string(), ..Default::default() });
@@ -1836,6 +1859,10 @@ impl Application for Settings {
                     self.drag_over = None;
                     if sub == Some(Sub::Card(Section::Usage)) {
                         return Task::batch([self.scroll_top(), self.probe_usage()]);
+                    }
+                    // Accounts may have been added meanwhile.
+                    if sub == Some(Sub::Card(Section::Calendar)) {
+                        return Task::batch([self.scroll_top(), read_calendars()]);
                     }
                     return self.scroll_top();
                 }
@@ -2188,6 +2215,64 @@ fn pick<V: Copy + PartialEq + Send + Sync + 'static>(
 }
 
 /// One of a few, side by side: all of them in sight, one click to try each.
+impl Settings {
+    /// The calendars, each on or off on the card, its color beside it; and
+    /// accounts to add more from.
+    fn calendar_list(&self) -> Element<'_, Message> {
+        let mut section = settings::section().title(T.calendars);
+        for c in &self.calendars {
+            let color = c.color.as_deref().and_then(color_of);
+            let dot = widget::container(widget::space())
+                .width(Length::Fixed(12.0))
+                .height(Length::Fixed(12.0))
+                .class(cosmic::theme::Container::custom(move |theme| widget::container::Style {
+                    background: Some(color.unwrap_or_else(|| theme.cosmic().accent_color().into()).into()),
+                    border: iced::Border { radius: 6.0.into(), ..Default::default() },
+                    ..Default::default()
+                }));
+            let mut item = settings::item::builder(c.name.clone()).icon(dot);
+            if !c.account.is_empty() {
+                item = item.description(c.account.clone());
+            }
+            let shown = !self.prefs.hidden_calendars.contains(&c.uid);
+            let uid = c.uid.clone();
+            section = section.add(item.toggler(shown, move |on| Message::ShowCalendar(uid.clone(), on)));
+        }
+        if self.calendars.is_empty() {
+            section = section.add(settings::item(T.no_calendar, widget::space()));
+        }
+        section
+            .add(
+                widget::Row::new()
+                    .push(widget::space().width(Length::Fill))
+                    .push(button::standard(T.add_accounts).leading_icon(icon::from_name("list-add-symbolic")).on_press(Message::AddCalendar)),
+            )
+            .into()
+    }
+}
+
+fn read_calendars() -> app::Task<Message> {
+    Task::perform(crate::calendar::calendars(), |found| cosmic::Action::App(Message::Calendars(found)))
+}
+
+/// "#rrggbb" as a color.
+fn color_of(hex: &str) -> Option<iced::Color> {
+    let n = u32::from_str_radix(hex.strip_prefix('#')?.get(..6)?, 16).ok()?;
+    Some(iced::Color::from_rgb8((n >> 16) as u8, (n >> 8) as u8, n as u8))
+}
+
+/// A card's moving picture: none, behind its head, or the whole card.
+fn scenery(now: crate::config::Scenery, apply: fn(&mut Prefs, crate::config::Scenery)) -> Element<'static, Message> {
+    use crate::config::Scenery;
+    settings::section()
+        .add(
+            settings::item::builder(T.animations)
+                .description(T.scenery_hint)
+                .control(pick(vec![(Scenery::Off, T.off), (Scenery::Head, T.scenery_head), (Scenery::Card, T.scenery_card)], now, apply)),
+        )
+        .into()
+}
+
 fn segments<V: Copy + PartialEq + Send + Sync + 'static>(
     options: Vec<(V, &'static str)>,
     now: V,
@@ -2349,7 +2434,7 @@ fn section_hint(section: Section) -> &'static str {
 }
 
 fn has_settings(section: Section) -> bool {
-    matches!(section, Section::Weather | Section::Clocks | Section::Controls | Section::Usage | Section::Notifications)
+    matches!(section, Section::Weather | Section::Calendar | Section::Clocks | Section::Controls | Section::Usage | Section::Notifications)
 }
 
 /// The card's sign in the layout.

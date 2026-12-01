@@ -346,3 +346,7 @@ good-morning = Bonan matenon
 good-afternoon = Bonan posttagmezon
 good-evening = Bonan vesperon
 good-night = Bonan nokton
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

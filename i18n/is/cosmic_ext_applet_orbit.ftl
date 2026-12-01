@@ -346,3 +346,7 @@ good-morning = Góðan daginn
 good-afternoon = Góðan dag
 good-evening = Gott kvöld
 good-night = Góða nótt
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

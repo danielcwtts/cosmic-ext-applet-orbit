@@ -346,3 +346,7 @@ good-morning = Bos días
 good-afternoon = Boas tardes
 good-evening = Boas noites
 good-night = Boas noites
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

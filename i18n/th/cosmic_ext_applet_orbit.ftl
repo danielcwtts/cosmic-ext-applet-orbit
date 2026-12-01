@@ -346,3 +346,7 @@ good-morning = สวัสดีตอนเช้า
 good-afternoon = สวัสดีตอนบ่าย
 good-evening = สวัสดีตอนเย็น
 good-night = ราตรีสวัสดิ์
+scenery-hint = What moves on the card for a while after opening: the sky, the month's picture.
+scenery-head = Header only
+scenery-card = Whole card
+calendars = Calendars

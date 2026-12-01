@@ -2913,6 +2913,12 @@ impl cosmic::Application for App {
                 if !meeting_was && self.meeting_wanted() {
                     tasks.push(self.update(Message::ReadToday));
                 }
+                // A calendar turned on or off: the month and today read again.
+                if old.hidden_calendars != self.prefs.hidden_calendars {
+                    self.events_read = None;
+                    tasks.push(self.load_events());
+                    tasks.push(self.update(Message::ReadToday));
+                }
                 if old.weather_place != self.prefs.weather_place {
                     self.weather = None;
                     tasks.push(self.update(Message::CheckWeather));
