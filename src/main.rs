@@ -20,6 +20,7 @@ mod i18n;
 mod icons;
 mod keyboard;
 mod media;
+mod moon;
 mod notifications;
 mod phone;
 mod pomodoro;
