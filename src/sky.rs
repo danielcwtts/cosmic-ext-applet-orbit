@@ -27,6 +27,10 @@ pub struct Backdrop {
     pub condition: Condition,
     pub day: bool,
     pub t: f32,
+    /// How near sunrise and sunset it is, 0 to 1 (see `twilight`): their
+    /// colors under the rest.
+    pub dawn: f32,
+    pub dusk: f32,
 }
 
 /// `c` at `a` of its opacity. Kept within 0 to 1: the software renderer
@@ -179,6 +183,18 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Backdrop {
         let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
         let (w, h, t) = (bounds.width, bounds.height, self.t);
         let mut frame = Frame::new(renderer, bounds.size());
+        // Dawn's pink over peach, dusk's violet over orange: the low sky warmest.
+        for (amount, high, low) in [
+            (self.dawn, Color::from_rgb(1.0, 0.62, 0.72), Color::from_rgb(1.0, 0.78, 0.58)),
+            (self.dusk, Color::from_rgb(0.6, 0.42, 0.85), Color::from_rgb(1.0, 0.55, 0.25)),
+        ] {
+            if amount > 0.0 {
+                let sky = canvas::gradient::Linear::new(Point::ORIGIN, Point::new(0.0, h))
+                    .add_stop(0.0, faded(high, 0.1 * amount))
+                    .add_stop(1.0, faded(low, 0.2 * amount));
+                frame.fill_rectangle(Point::ORIGIN, bounds.size(), sky);
+            }
+        }
         // Where the weather's icon is: in the head, the card open or not.
         let icon = Point::new(34.0, (h / 2.0).min(36.0));
         // As many drops, flakes and stars as on the head alone, for each
@@ -554,6 +570,93 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Cake {
     }
 }
 
+/// How much of dawn's (or dusk's) colors, 0 to 1, `minutes` from sunrise
+/// (or sunset): all within half an hour, easing out to none by fifty.
+pub fn twilight(minutes: f32) -> f32 {
+    let x = ((50.0 - minutes.abs()) / 20.0).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// A check mark drawing itself in, `done` of it (0 to 1), in the accent.
+pub struct Check {
+    pub done: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Check {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        frame.scale(bounds.width.min(bounds.height) / 16.0);
+        let (a, b, c) = (Point::new(3.0, 8.5), Point::new(6.5, 12.0), Point::new(13.0, 4.0));
+        let (first, second) = (a.distance(b), b.distance(c));
+        // As far along the two strokes as it's done.
+        let d = self.done.clamp(0.0, 1.0) * (first + second);
+        let along = |p: Point, q: Point, f: f32| Point::new(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f);
+        if d > 0.0 {
+            let path = Path::new(|p| {
+                p.move_to(a);
+                if d <= first {
+                    p.line_to(along(a, b, d / first));
+                } else {
+                    p.line_to(b);
+                    p.line_to(along(b, c, (d - first) / second));
+                }
+            });
+            frame.stroke(&path, stroke(theme.cosmic().accent_color().into(), 2.0));
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// December's few snowflakes drifting down behind the calendar's head, at
+/// `fade` of their faint color.
+pub struct Snow {
+    pub t: f32,
+    pub fade: f32,
+}
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Snow {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let fg: Color = theme.cosmic().on_bg_color().into();
+        let (w, h, t) = (bounds.width, bounds.height, self.t);
+        let mut frame = Frame::new(renderer, bounds.size());
+        for i in 0..8 {
+            let fall = 6.0 + hash(i + 50) * 6.0;
+            let y = ((t * fall / (h + 8.0)) + hash(i + 60)).fract() * (h + 8.0) - 4.0;
+            let x = hash(i) * w + (t * 0.7 + i as f32).sin() * 5.0;
+            frame.fill(&Path::circle(Point::new(x, y), 0.8 + hash(i + 70) * 0.9), faded(fg, 0.25 * self.fade));
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A small five-pointed star in the accent: Christmas, on the calendar.
+pub struct Star;
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Star {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let r = bounds.width.min(bounds.height) / 2.0;
+        let path = Path::new(|b| {
+            for i in 0..10 {
+                let (sin, cos) = (i as f32 * PI / 5.0 - PI / 2.0).sin_cos();
+                let k = if i % 2 == 0 { r } else { r * 0.42 };
+                let p = Point::new(c.x + cos * k, c.y + sin * k);
+                if i == 0 { b.move_to(p) } else { b.line_to(p) }
+            }
+            b.close();
+        });
+        frame.fill(&path, Color::from(theme.cosmic().accent_color()));
+        vec![frame.into_geometry()]
+    }
+}
+
 /// From 0 to 1 over `seconds`, fast then slow.
 pub fn ease(elapsed: f32, seconds: f32) -> f32 {
     let x = (elapsed / seconds).clamp(0.0, 1.0);
@@ -574,5 +677,14 @@ mod tests {
         // Never past opaque, whatever it's asked: tiny-skia panics on that.
         assert_eq!(faded(Color::WHITE, 1.7).a, 1.0);
         assert_eq!(faded(Color::WHITE, -0.3).a, 0.0);
+    }
+
+    #[test]
+    fn twilight_eases_out_around_the_sun() {
+        assert_eq!((twilight(0.0), twilight(-30.0), twilight(30.0)), (1.0, 1.0, 1.0));
+        assert_eq!((twilight(50.0), twilight(-90.0), twilight(f32::MAX)), (0.0, 0.0, 0.0));
+        let edge = twilight(40.0);
+        assert!(edge > 0.0 && edge < 1.0 && (edge - twilight(-40.0)).abs() < 1e-6);
+        assert!(twilight(35.0) > twilight(45.0));
     }
 }

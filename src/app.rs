@@ -1469,19 +1469,21 @@ impl App {
     fn header(&self) -> Element<'_, Message> {
         // Who's logged in, on a line of their own above the rest: their
         // picture and their whole name (which part is the given one
-        // differs by language).
-        let who: Option<Element<'_, Message>> = self.user.as_ref().map(|user| {
-            let picture: Element<'_, Message> = match &user.picture {
-                Some(picture) => widget::image(picture.clone()).width(32).height(32).border_radius(16.0).into(),
-                None => icon::from_name("avatar-default-symbolic").size(28).into(),
-            };
-            widget::Row::new()
-                .spacing(10)
-                .align_y(Alignment::Center)
-                .push(picture)
+        // differs by language) under the time of day's greeting. Without
+        // them (a preview), the greeting alone.
+        let greeting = i18n::greeting(self.now.hour());
+        let picture: Element<'_, Message> = match self.user.as_ref().and_then(|u| u.picture.as_ref()) {
+            Some(picture) => widget::image(picture.clone()).width(32).height(32).border_radius(16.0).into(),
+            None => icon::from_name("avatar-default-symbolic").size(28).into(),
+        };
+        let words: Element<'_, Message> = match &self.user {
+            Some(user) => widget::Column::new()
+                .push(text::caption(greeting))
                 .push(text::heading(user.name.clone()).wrapping(iced::widget::text::Wrapping::None))
-                .into()
-        });
+                .into(),
+            None => text::heading(greeting).into(),
+        };
+        let who = widget::Row::new().spacing(10).align_y(Alignment::Center).push(picture).push(words);
         let mut row = widget::Row::new().spacing(8).align_y(Alignment::Center);
         if let Some(b) = &self.battery {
             // "82% (3:20)": the time left until empty, or full.
@@ -1528,10 +1530,7 @@ impl App {
             .push(action("emblem-system-symbolic", Message::Spawn("cosmic-settings", &[])))
             .push(action("system-lock-screen-symbolic", Message::Spawn("loginctl", &["lock-session"])))
             .push(action("system-shutdown-symbolic", Message::Spawn("cosmic-osd", &["shutdown"])));
-        match who {
-            Some(who) => widget::Column::new().spacing(6).push(who).push(row).into(),
-            None => row.into(),
-        }
+        widget::Column::new().spacing(6).push(who).push(row).into()
     }
 
     fn sliders(&self) -> Element<'_, Message> {
