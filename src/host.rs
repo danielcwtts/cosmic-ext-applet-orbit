@@ -25,6 +25,9 @@ pub fn command(program: &str) -> tokio::process::Command {
 /// Runs a host program to its end, at most `secs` seconds (then it's
 /// ended): what it printed, or what went wrong (its error output).
 pub async fn output(program: &str, args: &[&str], secs: u64) -> Result<String, String> {
+    // A shell's script is the user's own command (a script card's, a
+    // tile's): it may hold a token, so it stays out of the journal.
+    let shown = if program == "sh" { "-c …".to_string() } else { args.join(" ") };
     let run = command(program).args(args).kill_on_drop(true).output();
     match tokio::time::timeout(std::time::Duration::from_secs(secs), run).await {
         Ok(Ok(out)) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
@@ -32,13 +35,13 @@ pub async fn output(program: &str, args: &[&str], secs: u64) -> Result<String, S
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
             // Silent failures ("not found" from `command -v`) are answers.
             if !err.is_empty() {
-                tracing::warn!("{program} {}: {err}", args.join(" "));
+                tracing::warn!("{program} {shown}: {err}");
             }
             Err(err)
         }
         Ok(Err(err)) => Err(format!("{program}: {err}")),
         Err(_) => {
-            tracing::warn!("{program} {}: no answer in {secs} s", args.join(" "));
+            tracing::warn!("{program} {shown}: no answer in {secs} s");
             Err(format!("{program}: no answer"))
         }
     }

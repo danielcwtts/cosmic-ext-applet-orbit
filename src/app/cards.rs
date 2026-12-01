@@ -1603,12 +1603,14 @@ impl App {
                                 .width(Length::Fill),
                         );
                     column = column.push(match &line.command {
-                        Some(command) => Element::from(
+                        Some(command) => ran(
                             button::custom(row)
                                 .class(style::flat())
                                 .padding([4, 8])
                                 .width(Length::Fill)
-                                .on_press(Message::ScriptCommand(id, command.clone())),
+                                .on_press(Message::ScriptCommand(id, command.clone()))
+                                .into(),
+                            command,
                         ),
                         None => container(row).padding([4, 8]).into(),
                     });
@@ -1619,7 +1621,7 @@ impl App {
                         if let Some(i) = &a.icon {
                             b = b.leading_icon(icon::from_name(i.clone()));
                         }
-                        b.on_press(Message::ScriptCommand(id, a.command.clone())).into()
+                        ran(b.on_press(Message::ScriptCommand(id, a.command.clone())).into(), &a.command)
                     });
                     column = column.push(widget::flex_row(buttons.collect()).spacing(6));
                 }
@@ -1627,6 +1629,12 @@ impl App {
         }
         Some(column.into())
     }
+}
+
+/// What a script card's row or button runs, on hover: it comes from the
+/// script's output, which may pass on text from elsewhere.
+fn ran<'a>(button: Element<'a, Message>, command: &str) -> Element<'a, Message> {
+    widget::tooltip(button, text::caption(command.to_string()), widget::tooltip::Position::Top).into()
 }
 
 /// An icon button with its name on hover; greyed out without a message.
