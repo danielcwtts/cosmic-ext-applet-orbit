@@ -329,3 +329,4 @@ keyboard-shortcut = কিবোর্ড শর্টকাট
 shortcut-command = কিবোর্ড থেকে Orbit খুলুন
 shortcut-hint = COSMIC সেটিংসে, এই কমান্ড চালায় এমন একটি কাস্টম শর্টকাট যোগ করুন। পপআপে, Tab বোতামগুলোর মধ্যে সরে, Enter একটি চাপে, Esc পিছনে যায়।
 open-shortcuts = শর্টকাট…
+open-folder = Open folder

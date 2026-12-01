@@ -329,3 +329,4 @@ keyboard-shortcut = ປຸ່ມລັດແປ້ນພິມ
 shortcut-command = ເປີດ Orbit ຈາກແປ້ນພິມ
 shortcut-hint = ໃນການຕັ້ງຄ່າ COSMIC, ເພີ່ມປຸ່ມລັດທີ່ກຳນົດເອງເພື່ອເອີ້ນໃຊ້ຄຳສັ່ງນີ້. ໃນປັອບອັບ, Tab ຍ້າຍລະຫວ່າງປຸ່ມ, Enter ກົດປຸ່ມ, Esc ກັບຄືນ.
 open-shortcuts = ປຸ່ມລັດ…
+open-folder = Open folder

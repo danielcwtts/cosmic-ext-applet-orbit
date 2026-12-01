@@ -329,3 +329,4 @@ keyboard-shortcut = Pintasan papan kekunci
 shortcut-command = Buka Orbit dari papan kekunci
 shortcut-hint = Dalam Tetapan COSMIC, tambah pintasan tersuai yang menjalankan arahan ini. Dalam tetingkap timbul, Tab beralih antara butang, Enter menekan butang, Esc kembali.
 open-shortcuts = Pintasan…
+open-folder = Open folder

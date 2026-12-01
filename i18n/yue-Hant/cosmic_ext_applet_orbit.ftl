@@ -329,3 +329,4 @@ keyboard-shortcut = 鍵盤快速鍵
 shortcut-command = 用鍵盤打開 Orbit
 shortcut-hint = 喺 COSMIC 設定度加一個執行呢個指令嘅自訂快速鍵。喺彈出視窗入面，Tab 喺按鈕之間移動，Enter 撳一個，Esc 返回。
 open-shortcuts = 快速鍵…
+open-folder = Open folder

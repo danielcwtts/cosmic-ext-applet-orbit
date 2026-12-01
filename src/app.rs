@@ -392,6 +392,9 @@ pub struct App {
     events_read: Option<(civil::Date, Instant)>,
     /// Today's meetings told of as they started: start and title.
     meetings_told: HashSet<(civil::Time, String)>,
+    /// Orbit's own notifications with buttons, by id: what they do, and
+    /// when sent. Forgotten as they close, or after a day.
+    noted: HashMap<u32, (Followup, Instant)>,
     /// A slider being dragged: refreshes don't move it meanwhile.
     adjusting: Option<Instant>,
     /// A touchpad's scrolling, short of a whole notch.
@@ -724,6 +727,9 @@ pub enum Message {
     Recorder(bool),
     /// A recording ended (by when it began): saved, or why not.
     Recorded(Instant, Result<String, String>),
+    /// One of Orbit's notifications sent (its id), and what its buttons do.
+    Noted(Option<u32>, Followup),
+    NoteAnswer(desktop::Answer),
     /// A color picked, "#rrggbb"; None: cancelled.
     Picked(Result<Option<String>, String>),
     RunCustom(u32),
@@ -746,6 +752,34 @@ fn fire(future: impl Future<Output = ()> + Send + 'static) -> app::Task<Message>
         future.await;
         Message::None
     })
+}
+
+/// What a button on one of Orbit's own notifications does.
+#[derive(Clone, Debug)]
+pub enum Followup {
+    /// A meeting's link.
+    Join(String),
+    /// A recording's file.
+    Recording(String),
+    Weather,
+}
+
+/// A notification with buttons (key, label); remembered by its id.
+fn notify_with(summary: String, body: String, actions: Vec<(&'static str, String)>, followup: Followup) -> app::Task<Message> {
+    run(async move { Message::Noted(desktop::notify_with(summary, body, actions).await, followup) })
+}
+
+/// What a notification's button (or a click on it, "default") asks for.
+fn follow(followup: &Followup, key: &str, popup_open: bool) -> Option<Message> {
+    match (followup, key) {
+        (Followup::Join(link), "default" | "join") => Some(Message::OpenUrl(link.clone())),
+        (Followup::Recording(path), "default") => Some(Message::OpenPath(path.clone())),
+        (Followup::Recording(path), "folder") => {
+            std::path::Path::new(path).parent().map(|dir| Message::OpenPath(dir.to_string_lossy().into_owned()))
+        }
+        (Followup::Weather, "default") if !popup_open => Some(Message::Toggle),
+        _ => None,
+    }
 }
 
 fn log<T>(what: &str, result: zbus::Result<T>) {
@@ -1190,7 +1224,7 @@ impl App {
                     self.record_error = None;
                     let name = format!("{} {}.mp4", T.recording_file, self.now.strftime("%Y-%m-%d %H-%M-%S"));
                     // Closed: the portal asks which screen; the panel shows the time.
-                    let record = run(async move { Message::Recorded(since, capture::record(name.clone(), stopped).await.map(|()| name)) });
+                    let record = run(async move { Message::Recorded(since, capture::record(name, stopped).await) });
                     Task::batch([self.close(), record])
                 }
             },
@@ -1901,11 +1935,20 @@ impl App {
             .filter(|e| e.coming(now, 0) == Some(0) && told.insert((e.start.unwrap_or_default(), e.summary.clone())))
             .map(|e| {
                 let mut body = meeting_details(e);
-                // No action to join it by: where it is, to know it's a call.
+                // Where it is, to know which call it is.
                 if let Some(host) = e.link.as_deref().and_then(|l| url::Url::parse(l).ok()?.host_str().map(String::from)) {
                     body = format!("{body} · {}: {host}", T.video_meeting);
                 }
-                fire(desktop::notify(e.summary.clone(), body))
+                match e.link.clone() {
+                    // A click on it joins too.
+                    Some(link) => notify_with(
+                        e.summary.clone(),
+                        body,
+                        vec![("default", String::new()), ("join", T.join.to_string())],
+                        Followup::Join(link),
+                    ),
+                    None => fire(desktop::notify(e.summary.clone(), body)),
+                }
             })
             .collect();
         Task::batch(begun)
@@ -2385,6 +2428,7 @@ impl cosmic::Application for App {
             audio_dirty: false,
             events_read: None,
             meetings_told: HashSet::new(),
+            noted: HashMap::new(),
             password: None,
             remember: true,
             screen: (1920, 1080),
@@ -3309,7 +3353,11 @@ impl cosmic::Application for App {
                     if let Some(w) = self.weather.as_ref().filter(|_| self.prefs.weather_alerts && !private()) {
                         // Do not disturb is the notification server's, as for the timers.
                         let alerts = weather_alerts::new(w, &mut self.weather_alerted);
-                        let notes = alerts.into_iter().map(|a| a.text()).map(|(s, b)| fire(desktop::notify(s, b)));
+                        // A click on one shows the forecast.
+                        let notes = alerts
+                            .into_iter()
+                            .map(|a| a.text())
+                            .map(|(s, b)| notify_with(s, b, vec![("default", String::new())], Followup::Weather));
                         return Task::batch(notes);
                     }
                 }
@@ -3534,8 +3582,25 @@ impl cosmic::Application for App {
                     self.recording = None;
                 }
                 match result {
-                    Ok(name) => return fire(desktop::notify(T.recording_saved.to_string(), name)),
+                    Ok(path) => {
+                        let name = std::path::Path::new(&path).file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned());
+                        // A click on it plays it.
+                        let actions = vec![("default", String::new()), ("folder", T.open_folder.to_string())];
+                        return notify_with(T.recording_saved.to_string(), name, actions, Followup::Recording(path));
+                    }
                     Err(err) => self.record_error = Some((err, Instant::now())),
+                }
+            }
+            Message::Noted(Some(id), followup) => {
+                // A day on, it's long gone, its close maybe missed (the server restarted).
+                self.noted.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(86_400));
+                self.noted.insert(id, (followup, Instant::now()));
+            }
+            Message::Noted(None, _) => {}
+            Message::NoteAnswer(desktop::Answer::Closed(id)) => _ = self.noted.remove(&id),
+            Message::NoteAnswer(desktop::Answer::Invoked(id, key)) => {
+                if let Some(message) = self.noted.get(&id).and_then(|(f, _)| follow(f, &key, self.popup.is_some())) {
+                    return self.update(message);
                 }
             }
             Message::Picked(Ok(Some(hex))) => {
@@ -3838,6 +3903,10 @@ impl cosmic::Application for App {
             }),
         ];
         subs.push(notifications::subscription().map(Message::Notification));
+        // Our notifications' buttons heard only while one of them is out.
+        if !self.noted.is_empty() {
+            subs.push(desktop::answers().map(Message::NoteAnswer));
+        }
         // KDE Connect's news, only while its card is in sight.
         if self.popup.is_some() && self.prefs.sections.contains(&Section::Phone) && !private() {
             subs.push(phone::changes().map(|()| Message::PhoneChanged));
@@ -4135,5 +4204,24 @@ pub(crate) fn window_name(window: &usage::Window) -> String {
         usage::Window::Session => T.session_window.to_string(),
         usage::Window::Weekly => T.weekly.to_string(),
         usage::Window::Model(model) => format!("{} · {model}", T.weekly),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_buttons() {
+        let join = Followup::Join("https://meet.example/abc".into());
+        assert!(matches!(follow(&join, "join", false), Some(Message::OpenUrl(u)) if u == "https://meet.example/abc"));
+        assert!(matches!(follow(&join, "default", true), Some(Message::OpenUrl(_))));
+        let rec = Followup::Recording("/home/u/Videos/a b.mp4".into());
+        assert!(matches!(follow(&rec, "default", false), Some(Message::OpenPath(p)) if p == "/home/u/Videos/a b.mp4"));
+        assert!(matches!(follow(&rec, "folder", false), Some(Message::OpenPath(p)) if p == "/home/u/Videos"));
+        assert!(follow(&rec, "join", false).is_none());
+        assert!(matches!(follow(&Followup::Weather, "default", false), Some(Message::Toggle)));
+        // Open already: a click doesn't close it.
+        assert!(follow(&Followup::Weather, "default", true).is_none());
     }
 }

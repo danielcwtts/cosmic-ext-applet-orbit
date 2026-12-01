@@ -329,3 +329,4 @@ keyboard-shortcut = Skrót klawiszowy
 shortcut-command = Otwórz Orbit z klawiatury
 shortcut-hint = W Ustawieniach COSMIC dodaj własny skrót, który uruchamia to polecenie. W oknie wyskakującym Tab przechodzi między przyciskami, Enter naciska jeden, a Esc cofa.
 open-shortcuts = Skróty…
+open-folder = Open folder

@@ -329,3 +329,4 @@ keyboard-shortcut = 키보드 단축키
 shortcut-command = 키보드로 Orbit 열기
 shortcut-hint = COSMIC 설정에서 이 명령을 실행하는 사용자 지정 단축키를 추가하세요. 팝업에서는 Tab으로 버튼 사이를 이동하고, Enter로 누르고, Esc로 돌아갑니다.
 open-shortcuts = 단축키…
+open-folder = Open folder

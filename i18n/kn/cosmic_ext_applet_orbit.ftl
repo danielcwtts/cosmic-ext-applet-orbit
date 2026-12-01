@@ -329,3 +329,4 @@ keyboard-shortcut = ಕೀಬೋರ್ಡ್ ಶಾರ್ಟ್‌ಕಟ್
 shortcut-command = ಕೀಬೋರ್ಡ್‌ನಿಂದ Orbit ತೆರೆಯಿರಿ
 shortcut-hint = COSMIC ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ, ಈ ಕಮಾಂಡ್ ಚಲಾಯಿಸುವ ಕಸ್ಟಮ್ ಶಾರ್ಟ್‌ಕಟ್ ಸೇರಿಸಿ. ಪಾಪ್‌ಅಪ್‌ನಲ್ಲಿ Tab ಬಟನ್‌ಗಳ ನಡುವೆ ಸರಿಯುತ್ತದೆ, Enter ಒಂದನ್ನು ಒತ್ತುತ್ತದೆ, Esc ಹಿಂದಕ್ಕೆ ಹೋಗುತ್ತದೆ.
 open-shortcuts = ಶಾರ್ಟ್‌ಕಟ್‌ಗಳು…
+open-folder = Open folder

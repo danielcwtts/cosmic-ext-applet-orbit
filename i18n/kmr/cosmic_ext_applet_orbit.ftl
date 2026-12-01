@@ -329,3 +329,4 @@ keyboard-shortcut = Kurteriya klavyeyê
 shortcut-command = Orbit ji klavyeyê veke
 shortcut-hint = Di Sazkariyên COSMIC de kurteriyeke taybet a ku vê fermanê dixebitîne tevlî bike. Di pencereya derketî de, Tab di navbera bişkokan de diçe, Enter yekê dişikîne, Esc vedigere.
 open-shortcuts = Kurterî…
+open-folder = Open folder

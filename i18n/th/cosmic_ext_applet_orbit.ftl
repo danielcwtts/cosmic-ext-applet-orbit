@@ -329,3 +329,4 @@ keyboard-shortcut = ปุ่มลัด
 shortcut-command = เปิด Orbit จากแป้นพิมพ์
 shortcut-hint = ในการตั้งค่า COSMIC ให้เพิ่มปุ่มลัดแบบกำหนดเองที่รันคำสั่งนี้ ในป๊อปอัป Tab ย้ายระหว่างปุ่ม Enter กดปุ่ม Esc ย้อนกลับ
 open-shortcuts = ปุ่มลัด…
+open-folder = Open folder

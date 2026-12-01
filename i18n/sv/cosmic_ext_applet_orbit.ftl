@@ -329,3 +329,4 @@ keyboard-shortcut = Kortkommando
 shortcut-command = Öppna Orbit från tangentbordet
 shortcut-hint = Lägg till ett anpassat kortkommando i COSMIC-inställningar som kör detta kommando. I popupfönstret flyttar Tab mellan knappar, Enter trycker på en och Esc går tillbaka.
 open-shortcuts = Kortkommandon…
+open-folder = Open folder

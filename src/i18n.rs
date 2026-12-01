@@ -342,6 +342,7 @@ strings!(
     screen_recording,
     recording_file,
     recording_saved,
+    open_folder,
     color_picker,
     color_copied,
     section_phone,

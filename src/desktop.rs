@@ -182,22 +182,75 @@ mod tests {
 }
 
 /// A desktop notification, as any app sends one.
+pub async fn notify(summary: String, body: String) {
+    notify_with(summary, body, Vec::new()).await;
+}
+
+/// A notification with buttons, as (key, label); "default" is a click on
+/// it. Its id, to know its answers by (`answers`).
 /// Orbit's bodies are plain text: escaped, as COSMIC's server reads markup
 /// (and links) in them, which an event's title or a file name could carry.
-pub async fn notify(summary: String, body: String) {
+pub async fn notify_with(summary: String, body: String, actions: Vec<(&'static str, String)>) -> Option<u32> {
     let body = body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-    let Ok(conn) = crate::bus::session().await else { return };
+    let conn = crate::bus::session().await.ok()?;
     let hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> =
         std::collections::HashMap::from([("desktop-entry", crate::APP_ID.into())]);
-    _ = conn
+    let actions: Vec<String> = actions.into_iter().flat_map(|(key, label)| [key.to_string(), label]).collect();
+    let reply = conn
         .call_method(
-            Some("org.freedesktop.Notifications"),
+            Some(NOTIFICATIONS),
             "/org/freedesktop/Notifications",
-            Some("org.freedesktop.Notifications"),
+            Some(NOTIFICATIONS),
             "Notify",
-            &("Orbit", 0u32, "alarm-symbolic", summary, body, Vec::<&str>::new(), hints, -1i32),
+            &("Orbit", 0u32, "alarm-symbolic", summary, body, actions, hints, -1i32),
         )
-        .await;
+        .await
+        .ok()?;
+    reply.body().deserialize().ok()
+}
+
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+
+/// What became of a notification: a button pressed (by its key), or gone.
+#[derive(Clone, Debug)]
+pub enum Answer {
+    Invoked(u32, String),
+    Closed(u32),
+}
+
+/// Every notification's answers on the bus; whose they are, the caller
+/// tells by id.
+pub fn answers() -> Subscription<Answer> {
+    use futures::StreamExt;
+    Subscription::run(|| {
+        stream::channel(8, async |mut out| {
+            let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(NOTIFICATIONS).map(|r| r.build());
+            let signals = match (crate::bus::session().await, rule) {
+                (Ok(conn), Ok(rule)) => zbus::MessageStream::for_match_rule(rule, &conn, Some(16)).await,
+                (Err(err), _) | (_, Err(err)) => Err(err),
+            };
+            match signals {
+                Ok(mut signals) => {
+                    while let Some(Ok(message)) = signals.next().await {
+                        let answer = match message.header().member().map(|m| m.as_str()) {
+                            Some("ActionInvoked") => message.body().deserialize().ok().map(|(id, key)| Answer::Invoked(id, key)),
+                            Some("NotificationClosed") => {
+                                message.body().deserialize().ok().map(|(id, _): (u32, u32)| Answer::Closed(id))
+                            }
+                            _ => None,
+                        };
+                        if let Some(answer) = answer
+                            && out.send(answer).await.is_err()
+                        {
+                            break;
+                        }
+                    }
+                }
+                Err(err) => tracing::warn!("cannot hear notifications' answers: {err}"),
+            }
+            futures::future::pending().await
+        })
+    })
 }
 
 // ---------------------------------------------------------------- Game Mode

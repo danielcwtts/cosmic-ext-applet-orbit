@@ -329,3 +329,4 @@ keyboard-shortcut = اختصار لوحة المفاتيح
 shortcut-command = فتح Orbit من لوحة المفاتيح
 shortcut-hint = في إعدادات COSMIC، أضف اختصارًا مخصصًا يشغّل هذا الأمر. في النافذة المنبثقة، ينتقل Tab بين الأزرار، ويضغط Enter أحدها، ويعود Esc للخلف.
 open-shortcuts = الاختصارات…
+open-folder = Open folder
