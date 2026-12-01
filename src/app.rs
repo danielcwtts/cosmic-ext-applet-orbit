@@ -546,6 +546,14 @@ pub struct App {
     /// The notification that just came, and when: it slides in, and the bell
     /// on the panel rings.
     notified: Option<(u64, Instant)>,
+    /// Notifications up to this key were in view as the popup closed:
+    /// read, so they wait under "More" with the rest.
+    seen: u64,
+    /// The last key as the popup closed: `seen` once it opens again, as
+    /// closing it may still draw it a frame or two.
+    shown: u64,
+    /// The header's bell pressed: the notifications above "More", read or not.
+    bell: bool,
     /// The calendar's month last turned: forward or back, and when.
     month_turned: Option<(bool, Instant)>,
     /// When the page shown was gone to: it slides in.
@@ -791,6 +799,10 @@ pub enum Message {
     NotificationGroup(String),
     NotificationsLoaded(Vec<Notification>),
     ToggleNotifications,
+    /// What's under "More" shown, or put away.
+    More,
+    /// The notifications above "More", or back under it.
+    Bell,
     System(Option<system::Sample>),
     Sensors(system::Sensors),
     Disks(Vec<system::Disk>),
@@ -1398,6 +1410,9 @@ impl App {
         };
         let id = window::Id::unique();
         self.popup = Some(id);
+        // What the last showed is read: under "More" again, bell or not.
+        self.seen = self.shown;
+        self.bell = false;
         // Opened again right after closing (the icon clicked over and over):
         // there at once, without coming in again. Drawn in software, each
         // time it comes in costs more than a frame's time, and it falls behind.
@@ -1606,6 +1621,8 @@ impl App {
         }
         self.save_note();
         self.keyed = false;
+        // What came is read, the popup having shown it.
+        self.shown = self.keys;
         // The menu's popup first: one under another can't go first.
         let menu = self.close_menu();
         // What it shows is left as it is: it's drawn a frame or two more on
@@ -1756,6 +1773,16 @@ impl App {
             row = row.push(widget::tooltip(
                 button::custom(badge).class(theme::Button::Icon).padding(8).on_press(Message::Spawn("cosmic-store", &[])),
                 text::caption(T.updates),
+                widget::tooltip::Position::Bottom,
+            ));
+        }
+        // The notifications, when they wait under "More": a press brings
+        // them up; the bell marked while there's a new one.
+        if self.tucking() && self.prefs.sections.contains(&Section::Notifications) && self.prefs.tucked(Section::Notifications) {
+            let name = if self.unread() { "notification-new-symbolic" } else { "notification-symbolic" };
+            row = row.push(widget::tooltip(
+                action(name, Message::Bell).selected(self.raised(Section::Notifications)),
+                text::caption(T.notifications),
                 widget::tooltip::Position::Bottom,
             ));
         }
@@ -1999,10 +2026,16 @@ impl App {
         // The cards rise into place as the popup opens, one after another.
         let since = self.prefs.animate.then(|| self.opened.elapsed().as_secs_f32());
         let searching = !self.query.is_empty();
+        let tucking = self.tucking();
         let mut found = false;
+        let mut tucked = Vec::new();
         for &s in &self.prefs.sections {
             if let Some(part) = if searching { self.found(s) } else { self.section(s) } {
                 found = true;
+                if tucking && self.prefs.tucked(s) && !self.raised(s) {
+                    tucked.push((s, part));
+                    continue;
+                }
                 // A column past the screen's edge: into the last that fits.
                 let column = &mut columns[self.prefs.column(s).min(fit - 1)];
                 let part = shape(part, islands);
@@ -2020,6 +2053,18 @@ impl App {
             }
             columns[0].extend(self.search_end(found).map(|end| shape(end, islands)));
         }
+        // The rest under "More": a line naming them, they unfolding under it.
+        if !tucked.is_empty() {
+            let names: Vec<Section> = tucked.iter().map(|(s, _)| *s).collect();
+            let shown = self.more_shown();
+            columns[0].push(shape(self.more_line(&names, shown), islands));
+            if shown > 0.0 {
+                let rest = tucked
+                    .into_iter()
+                    .fold(widget::Column::new().spacing(if islands { 8 } else { 14 }), |c, (_, part)| c.push(shape(part, islands)));
+                columns[0].push(cards::fold(rest.into(), shown, self.screen.1 as f32));
+            }
+        }
         columns
             .into_iter()
             .fold(widget::Row::new().spacing(GAP), |row, parts| {
@@ -2027,6 +2072,23 @@ impl App {
             })
             .padding(iced::Padding { right: if islands { GUTTER } else { 0.0 }, ..iced::Padding::ZERO })
             .into()
+    }
+
+    /// Whether the cards not pinned wait under "More": in one column, and
+    /// not while searching, which looks through them all.
+    fn tucking(&self) -> bool {
+        self.columns() == 1 && self.query.is_empty()
+    }
+
+    /// A notification came since the popup last showed them.
+    fn unread(&self) -> bool {
+        self.notifications.iter().any(|n| n.key > self.seen && !n.restored)
+    }
+
+    /// A card under "More" that's above it for now: the notifications, with
+    /// one new or the bell pressed.
+    fn raised(&self, section: Section) -> bool {
+        section == Section::Notifications && (self.bell || self.unread())
     }
 
     /// The battery's charge limit is on: it stops short of full.
@@ -3028,6 +3090,9 @@ impl cosmic::Application for App {
             bt_error: None,
             bt_looking: false,
             notified: None,
+            seen: 0,
+            shown: 0,
+            bell: false,
             month_turned: None,
             paged: Instant::now(),
             tapped: None,
@@ -3086,6 +3151,7 @@ impl cosmic::Application for App {
                     "medium" => app.prefs.tile_style = crate::config::TileStyle::Medium,
                     "low" => app.prefs.tile_style = crate::config::TileStyle::Low,
                     "calendar" => app.prefs.calendar_open = true,
+                    "more" => app.prefs.more_open = true,
                     "weather" => {
                         app.prefs.weather_open = true;
                         app.prefs.weather_hourly = true;
@@ -4193,6 +4259,16 @@ impl cosmic::Application for App {
                 self.toggled = Some(("notifications", Instant::now()));
                 self.pref(|p| p.notifications_open = !p.notifications_open);
             }
+            Message::More => {
+                self.toggled = Some(("more", Instant::now()));
+                self.pref(|p| p.more_open = !p.more_open);
+            }
+            // Up for something new: read now, and back under "More".
+            Message::Bell if self.unread() => {
+                self.seen = self.keys;
+                self.bell = false;
+            }
+            Message::Bell => self.bell = !self.bell,
             Message::System(sample) => {
                 self.sampling = false;
                 if let Some(sample) = sample {
