@@ -22,12 +22,28 @@ pub struct Weather {
     /// The next 48 hours, from this one.
     pub hours: Vec<Hour>,
     pub fahrenheit: bool,
+    /// The place's time now, to a quarter hour.
+    pub at: civil::DateTime,
+    /// The next two hours by the quarter, from this one: for the alerts.
+    pub quarters: Vec<Quarter>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Quarter {
+    pub at: civil::DateTime,
+    /// A WMO weather code.
+    pub code: u64,
+    pub temperature: f64,
+    /// In the quarter: mm, or inches with fahrenheit.
+    pub precipitation: f64,
 }
 
 #[derive(Debug, Clone)]
 pub struct Hour {
     pub at: civil::DateTime,
     pub condition: Condition,
+    /// The WMO code it's from: hail and freezing rain hide in it.
+    pub code: u64,
     pub day: bool,
     pub temperature: f64,
     /// Chance of rain or snow, in percent.
@@ -193,7 +209,8 @@ pub async fn read(place: Option<Place>, language: String, fahrenheit: bool) -> O
          &current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m,uv_index\
          &hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,is_day,relative_humidity_2m,uv_index\
          &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,\
-         wind_speed_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=8&forecast_hours=48{units}",
+         wind_speed_10m_max,uv_index_max,sunrise,sunset&minutely_15=precipitation,weather_code,temperature_2m&forecast_minutely_15=8\
+         &timezone=auto&forecast_days=8&forecast_hours=48{units}",
         place.latitude, place.longitude,
     ))
     .await?;
@@ -250,6 +267,7 @@ fn parse(data: &Value, place: &str, fahrenheit: bool) -> Option<Weather> {
             Some(Hour {
                 at: times[i].as_str()?.parse().ok()?,
                 condition: Condition::from_code(codes.get(i)?.as_u64()?),
+                code: codes.get(i)?.as_u64()?,
                 day: is_day.get(i).and_then(|d| d.as_u64()) != Some(0),
                 temperature: temperatures.get(i)?.as_f64()?,
                 chance: chances.get(i).and_then(|c| c.as_u64()).unwrap_or(0),
@@ -260,7 +278,22 @@ fn parse(data: &Value, place: &str, fahrenheit: bool) -> Option<Weather> {
             })
         })
         .take(48)
+        .collect::<Vec<Hour>>();
+    let quarterly = &data["minutely_15"];
+    let column = |key: &str| quarterly[key].as_array().cloned().unwrap_or_default();
+    let (times, codes, temperatures, amounts) =
+        (column("time"), column("weather_code"), column("temperature_2m"), column("precipitation"));
+    let quarters = (0..times.len())
+        .filter_map(|i| {
+            Some(Quarter {
+                at: times[i].as_str()?.parse().ok()?,
+                code: codes.get(i)?.as_u64()?,
+                temperature: temperatures.get(i)?.as_f64()?,
+                precipitation: amounts.get(i).and_then(|p| p.as_f64()).unwrap_or(0.0),
+            })
+        })
         .collect();
+    let at = now["time"].as_str().and_then(|t| t.parse().ok()).or_else(|| Some(hours.first()?.at))?;
     Some(Weather {
         place: place.to_string(),
         temperature: now["temperature_2m"].as_f64()?,
@@ -273,6 +306,8 @@ fn parse(data: &Value, place: &str, fahrenheit: bool) -> Option<Weather> {
         days,
         hours,
         fahrenheit,
+        at,
+        quarters,
     })
 }
 
@@ -283,7 +318,7 @@ mod tests {
     #[test]
     fn reads_a_forecast() {
         let data: Value = serde_json::from_str(
-            r#"{"current":{"temperature_2m":14.9,"apparent_temperature":12.8,"weather_code":2,"is_day":0,"wind_speed_10m":5.0},
+            r#"{"current":{"time":"2026-10-30T22:15","temperature_2m":14.9,"apparent_temperature":12.8,"weather_code":2,"is_day":0,"wind_speed_10m":5.0},
                "daily":{"time":["2026-10-30","2026-10-31"],"weather_code":[61,0],"temperature_2m_max":[16.1,18.0],"temperature_2m_min":[8.2,9.0],
                  "precipitation_sum":[3.5,0.0],"uv_index_max":[2.1,4.0],"sunrise":["2026-10-30T06:20","2026-10-31T06:22"],"sunset":["2026-10-30T16:40","2026-10-31T16:38"]},
                "hourly":{"time":["2026-10-30T22:00","2026-10-30T23:00"],"weather_code":[0,61],"temperature_2m":[14.0,13.5],
@@ -301,6 +336,7 @@ mod tests {
         assert_eq!((w.days[0].precipitation, w.days[0].chance, w.days[1].uv), (3.5, 0, 4.0));
         assert_eq!(w.days[0].sunset, Some(civil::date(2026, 10, 30).at(16, 40, 0, 0)));
         assert_eq!((w.hours[1].condition, w.hours[1].chance, w.hours[1].precipitation), (Condition::Rain, 60, 1.2));
+        assert_eq!(w.at, civil::date(2026, 10, 30).at(22, 15, 0, 0));
         assert_eq!(Condition::from_code(95), Condition::Storm);
         assert_eq!(encoded("São Paulo"), "S%C3%A3o%20Paulo");
     }

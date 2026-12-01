@@ -1052,7 +1052,8 @@ impl Settings {
                 ),
             ))
             .add(settings::item(T.decimals, switch(p.weather_decimals, |p, on| p.weather_decimals = on)))
-            .add(settings::item(T.show_on_panel, switch(p.weather_panel, |p, on| p.weather_panel = on)));
+            .add(settings::item(T.show_on_panel, switch(p.weather_panel, |p, on| p.weather_panel = on)))
+            .add(settings::item(T.weather_alerts, switch(p.weather_alerts, |p, on| p.weather_alerts = on)));
         vec![place.into(), details.into(), hours.into(), days.into(), look.into()]
     }
 

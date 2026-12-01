@@ -32,6 +32,7 @@ use crate::{
     sky,
     updates,
     weather::{self, Weather},
+    weather_alerts,
     sys::{self, AccessPoint, BatteryState, Bluetooth, Network, Profiles, Source},
 };
 
@@ -426,6 +427,8 @@ pub struct App {
     /// When the weather was last asked for, and which ask is the latest.
     weather_read: Option<Instant>,
     weather_asked: u64,
+    /// The weather alerts given whose spell goes on.
+    weather_alerted: Vec<weather_alerts::Kind>,
     /// When the forecast last came into view, for its bars to grow in.
     weather_shown: Instant,
     /// The card last opened or closed, and when: it folds over a moment.
@@ -2074,6 +2077,7 @@ impl cosmic::Application for App {
             weather: None,
             weather_read: None,
             weather_asked: 0,
+            weather_alerted: Vec::new(),
             weather_shown: Instant::now(),
             toggled: None,
             spun: None,
@@ -2799,6 +2803,13 @@ impl cosmic::Application for App {
                         self.weather_shown = Instant::now();
                     }
                     self.weather = weather;
+                    // Not in a preview: its place isn't where the user is.
+                    if let Some(w) = self.weather.as_ref().filter(|_| self.prefs.weather_alerts && !private()) {
+                        // Do not disturb is the notification server's, as for the timers.
+                        let alerts = weather_alerts::new(w, &mut self.weather_alerted);
+                        let notes = alerts.into_iter().map(|a| a.text()).map(|(s, b)| fire(desktop::notify(s, b)));
+                        return Task::batch(notes);
+                    }
                 }
             }
             Message::ToggleWeather => {
@@ -3217,7 +3228,9 @@ impl cosmic::Application for App {
         ];
         subs.push(notifications::subscription().map(Message::Notification));
         if self.weather_wanted() {
-            subs.push(iced::time::every(Duration::from_secs(30 * 60)).map(|_| Message::CheckWeather));
+            // Alerts want rain seen coming: a quarter's forecast, every quarter.
+            let minutes = if self.prefs.weather_alerts { 15 } else { 30 };
+            subs.push(iced::time::every(Duration::from_secs(minutes * 60)).map(|_| Message::CheckWeather));
         }
         // Updates: hourly; the system's updater refreshes the package lists.
         subs.push(iced::time::every(Duration::from_secs(3600)).map(|_| Message::CheckUpdates));
