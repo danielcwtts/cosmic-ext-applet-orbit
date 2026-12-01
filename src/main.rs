@@ -13,6 +13,7 @@ mod ddc;
 mod desktop;
 mod dev;
 mod displays;
+mod flourish;
 mod docker;
 mod host;
 mod i18n;
