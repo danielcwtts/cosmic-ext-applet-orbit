@@ -30,7 +30,7 @@ use crate::{
     media::{self, Media},
     notifications::{self, Notification},
     pomodoro,
-    sky,
+    sky, tilefx,
     updates,
     weather::{self, Weather},
     weather_alerts,
@@ -515,6 +515,9 @@ pub struct App {
     /// started; and when one was owed, the ring out of sight.
     confetti: Option<Instant>,
     confetti_owed: Option<Instant>,
+    /// The tiles a scene just changed, in grid order, and when: they light
+    /// up one after another.
+    waved: Option<(Vec<Tile>, Instant)>,
     /// Newest first.
     notifications: Vec<Notification>,
     /// Put off for later: out of sight, kept with the rest.
@@ -1600,10 +1603,30 @@ impl App {
             }
             _ => 0.0,
         };
-        let turned = move |handle: icon::Handle, size: u16| icon::icon(handle).size(size).rotation(iced::Rotation::Floating(iced::Radians(turn)));
+        // Some tiles' icons answer in a drawing of their own instead, once.
+        let since = self.tapped.filter(|(t, _)| *t == tile && self.prefs.animate).map(|(_, at)| at.elapsed().as_secs_f32());
+        let motion = since.and_then(|s| {
+            let (motion, length) = match tile {
+                Tile::Dark => (tilefx::Motion::Dark { dark: view.on }, tilefx::DARK),
+                Tile::Airplane => (tilefx::Motion::Plane, tilefx::PLANE),
+                Tile::Dnd if view.on => (tilefx::Motion::Doze, tilefx::DOZE),
+                _ => return None,
+            };
+            (s < length).then_some((motion, s / length))
+        });
+        let on_accent = view.on && style != crate::config::TileStyle::Low;
+        let turned = move |handle: icon::Handle, size: u16| -> Element<'_, Message> {
+            match motion {
+                Some((motion, t)) => iced::widget::canvas(tilefx::TileFx { motion, t, lit: on_accent })
+                    .width(Length::Fixed(size as f32))
+                    .height(Length::Fixed(size as f32))
+                    .into(),
+                None => icon::icon(handle).size(size).rotation(iced::Rotation::Floating(iced::Radians(turn))).into(),
+            }
+        };
         let glyph = |handle: icon::Handle| -> Element<'_, Message> {
             if style == crate::config::TileStyle::High {
-                turned(handle, 20).into()
+                turned(handle, 20)
             } else {
                 container(turned(handle, 18))
                     .padding(7)
@@ -1633,8 +1656,13 @@ impl App {
             }
             row.into()
         };
+        // A scene's wave passing over it.
+        let glow = match &self.waved {
+            Some((tiles, at)) if self.prefs.animate => tiles.iter().position(|t| *t == tile).map_or(0.0, |rank| tilefx::wave(at.elapsed().as_secs_f32(), rank)),
+            _ => 0.0,
+        };
         let button = button::custom(content)
-            .class(style::tile(lit))
+            .class(if glow > 0.0 { style::tile_glow(lit, glow) } else { style::tile(lit) })
             .padding(if small { [10, 0] } else { [10, 12] })
             .width(Length::Fill)
             .height(Length::Fixed(60.0))
@@ -1796,26 +1824,27 @@ impl App {
     fn apply_scene(&mut self, scene: crate::config::Scene) -> app::Task<Message> {
         let now = self.scene_now();
         let differs = |want: Option<bool>, now: Option<bool>| want.is_some_and(|w| now != Some(w));
-        let mut tasks = Vec::new();
+        let mut changed = Vec::new();
         if differs(scene.dnd, now.dnd) {
-            tasks.push(self.click(Tile::Dnd));
+            changed.push(Tile::Dnd);
         }
         if differs(scene.dark, now.dark) {
-            tasks.push(self.click(Tile::Dark));
+            changed.push(Tile::Dark);
         }
         if differs(scene.mic_muted, now.mic_muted) {
-            tasks.push(self.click(Tile::Mic));
+            changed.push(Tile::Mic);
         }
         if differs(scene.airplane, now.airplane) {
-            tasks.push(self.click(Tile::Airplane));
+            changed.push(Tile::Airplane);
         }
         if differs(scene.keep_awake, now.keep_awake) {
-            tasks.push(self.click(Tile::KeepAwake));
+            changed.push(Tile::KeepAwake);
         }
         // Ours to hold or let go: one held elsewhere isn't.
         if self.gamemode.is_some() && differs(scene.game_mode, Some(self.gamemode_held)) {
-            tasks.push(self.click(Tile::GameMode));
+            changed.push(Tile::GameMode);
         }
+        let mut tasks: Vec<_> = changed.iter().map(|t| self.click(*t)).collect();
         if let Some(level) = scene.volume {
             tasks.push(self.update(Message::Volume(level)));
         }
@@ -1823,7 +1852,14 @@ impl App {
             tasks.push(self.update(Message::SetBrightness(level)));
         }
         if let Some(profile) = scene.power.filter(|p| *p != self.profiles.active && self.profiles.available.contains(p)) {
+            changed.push(Tile::Power);
             tasks.push(self.update(Message::Profile(profile)));
+        }
+        // The changed tiles light up in turn, as the grid has them.
+        changed.retain(|t| self.prefs.tiles.contains(t));
+        changed.sort_by_key(|t| self.prefs.tiles.iter().position(|s| s == t));
+        if self.prefs.animate && !changed.is_empty() {
+            self.waved = Some((changed, Instant::now()));
         }
         Task::batch(tasks)
     }
@@ -2611,6 +2647,7 @@ impl cosmic::Application for App {
             tapped: None,
             confetti: None,
             confetti_owed: None,
+            waved: None,
             notifications: Vec::new(),
             snoozed: Vec::new(),
             groups_open: HashSet::new(),
@@ -4171,6 +4208,7 @@ impl cosmic::Application for App {
             // what drifts after, at 30, for a while.
             if self.opened.elapsed() < INTRO || self.weather_shown.elapsed() < INTRO || self.toggled.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.tapped.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.waved.as_ref().is_some_and(|(tiles, at)| at.elapsed().as_secs_f32() < tilefx::wave_length(tiles.len()))
                 || self.spun.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.month_turned.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.full.is_some_and(|at| at.elapsed() < flourish::BUMP)

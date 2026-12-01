@@ -24,6 +24,7 @@ mod notifications;
 mod phone;
 mod pomodoro;
 mod sky;
+mod tilefx;
 mod script;
 mod services;
 mod settings;

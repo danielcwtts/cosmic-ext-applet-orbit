@@ -78,6 +78,21 @@ pub fn tile(on: bool) -> theme::Button {
     custom(move |t, s| surface(t, on, s, true))
 }
 
+/// A tile lit up for a moment by a scene, `glow` from 0 to 1: a wash and
+/// an edge that stand out on the tile, lit or not.
+pub fn tile_glow(on: bool, glow: f32) -> theme::Button {
+    custom(move |t, s| {
+        let mut style = surface(t, on, s, true);
+        let cosmic = t.cosmic();
+        let tint: Color = if on { readable(cosmic.accent_button.base.into()) } else { cosmic.accent_color().into() };
+        let glow = glow.clamp(0.0, 1.0);
+        style.overlay = Some(Background::Color(tint.scale_alpha(0.22 * glow)));
+        style.border_width = 2.0 * glow;
+        style.border_color = tint.scale_alpha(0.8 * glow);
+        style
+    })
+}
+
 /// A picked choice (a calendar day, a layout): the accent, readable, as
 /// round as a hovered line.
 pub fn picked() -> theme::Button {
