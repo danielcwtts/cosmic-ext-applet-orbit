@@ -1,0 +1,137 @@
+# Developing Orbit
+
+## Building and testing
+
+```sh
+cargo build --release
+cargo test
+./install.sh            # installs into ~/.local
+sudo ./install.sh /usr  # or system wide
+```
+
+Rust 1.93 or newer is needed, as libcosmic asks.
+
+## Where things are
+
+| File | What it does |
+|------|--------------|
+| `src/app.rs` | the applet: its state and messages, the panel button, popup layouts, tiles |
+| `src/app/cards.rs` | the popup's cards |
+| `src/app/pages.rs` | the pages behind the tiles' arrows, the password prompt |
+| `src/app/editor.rs` | the editor: its tabs, tiles, cards and their settings |
+| `src/sys.rs` | NetworkManager (incl. DNS, details, hotspot), BlueZ, UPower, power profiles, brightness, drives, the user, change signals |
+| `src/agent.rs` | NetworkManager secret agent and keyring access |
+| `src/audio.rs` | volume, outputs, microphone and camera use |
+| `src/media.rs` | MPRIS player, cover art, seeking |
+| `src/calendar.rs` | Evolution Data Server events, adding events |
+| `src/tasks.rs` | Evolution Data Server to-dos |
+| `src/weather.rs` | Open-Meteo weather and place search |
+| `src/notifications.rs` | the notification center's feed and history |
+| `src/system.rs` | processor, memory and network use |
+| `src/ddc.rs` | external monitors' brightness over DDC/CI |
+| `src/displays.rs` | displays through cosmic-randr |
+| `src/usage.rs` | the AI coding assistants' usage limits (Claude Code, Codex) |
+| `src/dev.rs` | SSH hosts, listening ports, the busiest processes, libvirt's machines |
+| `src/services.rs` | systemd's services through systemctl, and their journal |
+| `src/docker.rs` | Docker's Compose stacks and containers, their logs and shells |
+| `src/keyboard.rs` | the keyboard layouts set, and their names |
+| `src/workspaces.rs` | tiling and the keyboard layout in use, from the compositor |
+| `src/desktop.rs` | accessibility, touchpad, keep awake, tiling, Game Mode, notifications sent |
+| `src/pomodoro.rs` | the pomodoro timer |
+| `src/updates.rs` | counting updates |
+| `src/config.rs` | saved preferences, your tiles and note, COSMIC settings |
+| `src/check.rs` | `--check`: what Orbit finds on this system |
+| `src/i18n.rs` | loading translations, date formats |
+| `src/icons.rs`, `src/style.rs` | drawn icons and QR codes; tile and button styles |
+| `src/swipe.rs` | lets sideways swipes reach sideways lists inside the popup |
+| `src/host.rs`, `src/bus.rs` | host programs and files (from a Flatpak too); shared D-Bus connections |
+| `i18n/<language>/cosmic_ext_applet_orbit.ftl` | the words, one file per language |
+
+Orbit listens to NetworkManager, BlueZ, UPower, power-profiles-daemon,
+PipeWire, the compositor and COSMIC's own settings, so changes made anywhere
+else show up at once.
+
+Connections whose password is stored "for this user only" (agent-owned) can
+only connect while a NetworkManager secret agent answers for them. COSMIC
+Settings is one, but only while it's open. Orbit registers as a secret agent
+itself: it looks the password up in the keyring (Secret Service), unlocking it
+with the keyring's own dialog if needed, and otherwise asks in the popup. Only
+NetworkManager itself may ask Orbit for secrets; other callers are refused.
+
+## Flatpak
+
+```sh
+flatpak install --user flathub org.flatpak.Builder org.freedesktop.Sdk//25.08 \
+    org.freedesktop.Sdk.Extension.rust-stable//25.08 com.system76.Cosmic.BaseApp//stable
+flatpak run org.flatpak.Builder --user --install --force-clean \
+    flatpak/build flatpak/local.json
+```
+
+`flatpak/local.json` builds the working tree, fetching crates as it builds.
+`flatpak/io.github.danielhanzs.CosmicExtAppletOrbit.json` is the manifest
+for the COSMIC Flatpak repository: it builds the release tag offline, from
+`flatpak/cargo-sources.json`, which `flatpak/generate-sources.sh` makes from
+`Cargo.lock`.
+
+In the sandbox Orbit runs `wpctl`, `pactl`, `curl`, `cosmic-randr`,
+`ddcutil`, `cosmic-settings`… on the host through `flatpak-spawn --host`,
+as COSMIC applets in Flatpak do.
+
+## Debug logging
+
+Set `RUST_LOG=cosmic_ext_applet_orbit=debug` in the environment the panel
+starts with, then follow the log:
+
+```sh
+journalctl --user -f | grep CosmicExtAppletOrbit
+```
+
+## Screenshots
+
+`ORBIT_PREVIEW` starts Orbit with its popup open by itself, set for that run
+only (nothing is saved), framed in magenta to cut it out of a screenshot:
+
+```sh
+LC_ALL=en_GB.UTF-8 ORBIT_PREVIEW=dropdown,islands,calendar,weather ./target/release/cosmic-ext-applet-orbit
+```
+
+Nothing of your own shows in a preview (its screenshots go public) unless
+`user` is among the options: not your name and picture, what plays, your
+notifications, to-dos, note, events' names, the apps using the camera or
+microphone, or processes (a few made up instead), nor where you live (the
+weather is Vienna's); the AI usage is made up too.
+
+Options:
+- layout: `dropdown`, `side`, `fullscreen`; `islands`, `single`; `1`, `2`,
+  `3` (columns); `medium`, `low` (tile styles)
+- cards open or added: `calendar`, `weather`, `audio`, `system`, `tasks`,
+  `clocks`, `notes`, `docker` (its first stack open), `services`, `ssh`,
+  `ports`, `vms`, `usage`;
+  `find:<text>` searches the services card for that
+- a page: `displays`, `network`, `bluetooth-page`, `keepawake`; the editor on a tab:
+  `appearance`, `panel`, `tiles`, `cards`; a card's own settings:
+  `settings:weather`, `settings:clocks`, `settings:usage`
+- `user`: your name and picture in the header
+
+## Releasing
+
+```sh
+./release.sh 0.8.0 "What changed, in a sentence or two."
+./release.sh --dry-run 0.8.0 "..."   # shows what it would do, changes nothing
+FLATPAK_BRANCH=cosmic-ext-applet-orbit-v0.7.0 ./release.sh 0.8.0 "..."   # updates that open pull request
+```
+
+Bumps the version (Cargo, AppStream metainfo with the notes, the Flatpak
+manifest), regenerates `flatpak/cargo-sources.json`, runs the tests, commits,
+tags and pushes, then updates the cosmic-flatpak fork in `../cosmic-flatpak`
+(a new update branch, or the one named), where you write that commit's
+message, and prints the links for the GitHub release and the pull request.
+
+## Translations
+
+The words live in [Fluent](https://projectfluent.org) files,
+`i18n/<language>/cosmic_ext_applet_orbit.ftl`, one `id = text` per line, as
+in COSMIC's own applets. `cargo test` checks that every file has every id and
+loads. Dates, month and day names, the first day of the week and the 12/24-hour
+clock follow the region format (`LC_TIME`) through ICU, as COSMIC's own clock
+does.
