@@ -21,6 +21,7 @@
       <li>Wi-Fi, Bluetooth, VPN, power mode, do not disturb, dark style, airplane mode, microphone, keep awake, tiling, accessibility and touchpad tiles, with detail pages</li>
       <li>Settings in a window of their own, laid out as COSMIC Settings: tiles to drag, make wide or small, or add; each card's own page; Claude Code's usage set up with a click</li>
       <li>Volume with output picker, and screen brightness; a sound card with output, microphone and per-app volumes</li>
+      <li>The mouse wheel on the panel button sets the volume, a middle click mutes; the wheel also moves the sliders and turns the calendar's months, and Esc goes back or closes</li>
       <li>Month calendar with events from GNOME Online Accounts calendars</li>
       <li>Media controls, and which apps use the camera or microphone</li>
       <li>VPN and Wi-Fi passwords from the keyring, or asked in the popup</li>
