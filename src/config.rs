@@ -83,6 +83,21 @@ pub struct Scene {
     pub game_mode: Option<bool>,
     pub keep_awake: Option<bool>,
     pub airplane: Option<bool>,
+    /// What switches it on by itself; none: only a click.
+    pub triggers: Vec<Trigger>,
+}
+
+/// What switches a scene on by itself, at the moment it comes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Trigger {
+    /// Each day at this local time.
+    At { hour: u8, minute: u8 },
+    /// An app starts using the camera.
+    CameraOn,
+    /// A timed calendar event starts.
+    MeetingStarts,
+    /// The battery drops below this percent while discharging.
+    BatteryBelow(u8),
 }
 
 impl Scene {

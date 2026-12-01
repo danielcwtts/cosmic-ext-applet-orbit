@@ -15,7 +15,7 @@ use cosmic::{
 
 use crate::{
     app::{Suggestion, Tile, section_name},
-    config::{Custom, SCENE_ICONS, Scene, ScriptCard},
+    config::{Custom, SCENE_ICONS, Scene, ScriptCard, Trigger},
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
     usage::{self, ClaudeStatus, CodexStatus},
@@ -1153,6 +1153,7 @@ impl Settings {
                 .add(tri(T.keep_awake, form.keep_awake, T.on, T.off, |s, i| s.keep_awake = leave_on_off(i)))
                 .add(tri(T.game_mode, form.game_mode, T.on, T.off, |s, i| s.game_mode = leave_on_off(i)))
                 .add(tri(T.airplane, form.airplane, T.on, T.off, |s, i| s.airplane = leave_on_off(i)))
+                .add(scene_triggers(form))
                 .add(buttons)
                 .into();
         }
@@ -2039,6 +2040,68 @@ fn copyable(code: String) -> Element<'static, Message> {
 
 fn window_title() -> String {
     T.orbit_settings.trim_end_matches(['…', '.']).trim_end().to_string()
+}
+
+/// What switches a scene on by itself: each a row to change or remove,
+/// and a pick of one more.
+fn scene_triggers(form: &Scene) -> Element<'static, Message> {
+    const MINUTES: [u8; 4] = [0, 15, 30, 45];
+    const PERCENTS: [u8; 4] = [10, 15, 20, 30];
+    // Each change sends the whole form, the trigger at `at` changed.
+    let edit = |at: usize, f: fn(&mut Trigger, usize)| {
+        let form = form.clone();
+        move |i| {
+            let mut s = form.clone();
+            f(&mut s.triggers[at], i);
+            Message::SceneForm(s)
+        }
+    };
+    let mut column = widget::Column::new().spacing(8).push(text::body(T.switch_on_by_itself));
+    for (at, trigger) in form.triggers.iter().enumerate() {
+        let mut row = widget::Row::new().spacing(8).align_y(Alignment::Center);
+        row = match *trigger {
+            Trigger::At { hour, minute } => row
+                .push(text::body(T.trigger_time).width(Length::Fill))
+                .push(widget::dropdown(
+                    (0..24).map(|h| format!("{h:02}")).collect::<Vec<_>>(),
+                    Some(hour as usize),
+                    edit(at, |t, i| {
+                        if let Trigger::At { hour, .. } = t {
+                            *hour = i as u8;
+                        }
+                    }),
+                ))
+                .push(widget::dropdown(
+                    MINUTES.map(|m| format!("{m:02}")).to_vec(),
+                    MINUTES.iter().position(|m| *m == minute),
+                    edit(at, |t, i| {
+                        if let Trigger::At { minute, .. } = t {
+                            *minute = MINUTES[i];
+                        }
+                    }),
+                )),
+            Trigger::BatteryBelow(percent) => row.push(text::body(T.trigger_battery).width(Length::Fill)).push(widget::dropdown(
+                PERCENTS.map(|p| format!("{p}%")).to_vec(),
+                PERCENTS.iter().position(|p| *p == percent),
+                edit(at, |t, i| *t = Trigger::BatteryBelow(PERCENTS[i])),
+            )),
+            Trigger::CameraOn => row.push(text::body(T.trigger_camera).width(Length::Fill)),
+            Trigger::MeetingStarts => row.push(text::body(T.trigger_meeting).width(Length::Fill)),
+        };
+        let mut without = form.clone();
+        without.triggers.remove(at);
+        column = column.push(row.push(button::icon(icon::from_name("list-remove-symbolic")).on_press(Message::SceneForm(without))));
+    }
+    let add = {
+        let form = form.clone();
+        move |i: usize| {
+            let mut s = form.clone();
+            s.triggers.push([Trigger::At { hour: 22, minute: 0 }, Trigger::CameraOn, Trigger::MeetingStarts, Trigger::BatteryBelow(20)][i.min(3)]);
+            Message::SceneForm(s)
+        }
+    };
+    let kinds = vec![T.trigger_time, T.trigger_camera, T.trigger_meeting, T.trigger_battery];
+    column.push(settings::item(T.add, widget::dropdown(kinds, None, add))).into()
 }
 
 /// A scene's choice from its dropdown: left as is, on, off.

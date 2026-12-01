@@ -385,6 +385,12 @@ strings!(
     shortcut_command,
     shortcut_hint,
     open_shortcuts,
+    scene_on,
+    switch_on_by_itself,
+    trigger_time,
+    trigger_camera,
+    trigger_meeting,
+    trigger_battery,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
