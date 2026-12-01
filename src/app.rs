@@ -37,7 +37,6 @@ use crate::{
 
 
 mod cards;
-mod editor;
 mod pages;
 
 const WIDTH: f32 = 380.0;
@@ -132,7 +131,38 @@ impl Tile {
         Tile::Mic,
     ];
 
-    fn name(self) -> &'static str {
+    /// The tile's icon as it stands, for the settings window's grid.
+    pub(crate) fn glyph(self) -> icon::Handle {
+        match self {
+            Tile::Wifi => named("network-wireless-signal-excellent-symbolic"),
+            Tile::Bluetooth => named("bluetooth-active-symbolic"),
+            Tile::Vpn => named("network-vpn-symbolic"),
+            Tile::Power => icons::power_profile("balanced"),
+            Tile::Dnd => named("notification-disabled-symbolic"),
+            Tile::Dark => icons::dark_style(),
+            Tile::Airplane => named("airplane-mode-symbolic"),
+            Tile::Mic => named("audio-input-microphone-symbolic"),
+            Tile::KeepAwake => icons::keep_awake(),
+            Tile::Tiling => named("view-grid-symbolic"),
+            Tile::Magnifier => named("zoom-in-symbolic"),
+            Tile::InvertColors => named("preferences-color-symbolic"),
+            Tile::ScreenReader => named("preferences-desktop-accessibility-symbolic"),
+            Tile::HighContrast => named("color-select-symbolic"),
+            Tile::Screenshot => named("accessories-screenshot-symbolic"),
+            Tile::Workspaces => named("view-app-grid-symbolic"),
+            Tile::Pomodoro => named("alarm-symbolic"),
+            Tile::Hotspot => named("network-wireless-hotspot-symbolic"),
+            Tile::Dns => named("network-server-symbolic"),
+            Tile::Displays => named("video-display-symbolic"),
+            Tile::Drives => named("drive-removable-media-symbolic"),
+            Tile::GameMode => named("input-gaming-symbolic"),
+            Tile::Keyboard => named("input-keyboard-symbolic"),
+            Tile::Touchpad => named("input-touchpad-symbolic"),
+            Tile::Custom(_) => named("application-x-executable-symbolic"),
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Tile::Wifi => T.wifi,
             Tile::Bluetooth => T.bluetooth,
@@ -170,7 +200,7 @@ impl Tile {
 
 /// Lays tiles out in rows of four columns: wide tiles take two, small ones
 /// one. Each tile keeps its index in `tiles`, for dragging.
-fn rows(tiles: &[Tile], small: &[Tile]) -> Vec<Vec<(usize, Tile)>> {
+pub(crate) fn rows(tiles: &[Tile], small: &[Tile]) -> Vec<Vec<(usize, Tile)>> {
     let mut rows: Vec<Vec<(usize, Tile)>> = vec![Vec::new()];
     let mut used = 0;
     for (i, tile) in tiles.iter().enumerate() {
@@ -213,7 +243,6 @@ pub enum Page {
     Drives,
     /// Asking before running one of the user's tiles.
     Confirm(u32),
-    Edit,
     Password,
 }
 
@@ -330,9 +359,6 @@ pub struct App {
     /// Whether the active workspace tiles.
     tiling: Option<bool>,
     touchpad: Option<bool>,
-    /// A tile being dragged in the editor, and where it would go.
-    drag: Option<usize>,
-    drag_over: Option<usize>,
     /// Reads on their way, and those with news since they began.
     pending: HashSet<Source>,
     dirty: HashSet<Source>,
@@ -395,10 +421,6 @@ pub struct App {
     custom_on: Vec<u32>,
     custom_asked: Option<Instant>,
     custom_polling: bool,
-    /// The user's tile being made or changed in the editor.
-    custom_form: Option<crate::config::Custom>,
-    /// Launchers installed here, offered as tiles.
-    suggestions: Vec<Suggestion>,
     pomodoro: pomodoro::Pomodoro,
     weather: Option<Weather>,
     /// When the weather was last asked for, and which ask is the latest.
@@ -406,6 +428,9 @@ pub struct App {
     weather_asked: u64,
     /// When the forecast last came into view, for its bars to grow in.
     weather_shown: Instant,
+    /// The popup opened beside the settings window, without a grab: a
+    /// click there doesn't close it, and it shows each change as it's made.
+    pinned: bool,
     /// The card last opened or closed, and when: it folds over a moment.
     toggled: Option<(&'static str, Instant)>,
     /// The refresh button last clicked, and when: it turns once.
@@ -530,7 +555,6 @@ pub enum Message {
     /// Switch to the keyboard layout at this place in the list.
     KeyboardLayout(usize),
     Inhibited(Option<u32>),
-    ResetTiles,
     ToggleCalendar,
     Camera(Vec<String>),
     TileClick(Tile),
@@ -576,10 +600,6 @@ pub enum Message {
     Remember(bool),
     PasswordSubmit,
     PasswordCancel,
-    DragStart(usize),
-    DragOver(usize),
-    DragEnd,
-    ShowTile(Tile, bool),
     /// The settings window, opened (or brought up), optionally on a card's page.
     OpenSettings(Option<&'static str>),
     /// Orbit's settings saved: read again.
@@ -618,15 +638,6 @@ pub enum Message {
     GameModeHeld(bool),
     RunCustom(u32),
     CustomOn(Vec<u32>),
-    /// The editor's form: open on a tile (or a new one), edited, saved, gone.
-    EditCustom(Option<u32>),
-    CustomForm(CustomField, String),
-    CustomConfirm(bool),
-    SaveCustom,
-    DeleteCustom,
-    CancelCustom,
-    Suggestions(Vec<Suggestion>),
-    AddSuggestion(Suggestion),
     Spawn(&'static str, &'static [&'static str]),
     None,
 }
@@ -1071,6 +1082,8 @@ impl App {
             move |app: &mut Self| {
                 let applet = &app.core.applet;
                 let mut settings = applet.get_popup_settings(parent, id, None, None, None);
+                // Beside the settings window: open while that one's used.
+                settings.grab = !app.pinned;
                 let (w, h) = app.screen;
                 // What the panel takes, and a little air.
                 let panel = app.panel_room() as u32;
@@ -1174,6 +1187,7 @@ impl App {
     }
 
     fn close(&mut self) -> app::Task<Message> {
+        self.pinned = false;
         if let Some(stop) = self.discover(false) {
             return Task::batch([stop, self.close()]);
         }
@@ -1255,7 +1269,7 @@ impl App {
             ));
         }
         let row = row
-            .push(action("edit-symbolic", Message::Page(Page::Edit)))
+            .push(action("edit-symbolic", Message::OpenSettings(None)))
             .push(action("emblem-system-symbolic", Message::Spawn("cosmic-settings", &[])))
             .push(action("system-lock-screen-symbolic", Message::Spawn("loginctl", &["lock-session"])))
             .push(action("system-shutdown-symbolic", Message::Spawn("cosmic-osd", &["shutdown"])));
@@ -1811,15 +1825,13 @@ async fn extras() -> Message {
     Message::Extras(dns, charge, light, gamemode)
 }
 
-/// One of the editor's fields of a tile of the user's.
-type CustomField = fn(&mut crate::config::Custom) -> &mut String;
 
 /// A launcher offered as a tile, when it's installed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Suggestion {
-    name: &'static str,
-    command: &'static str,
-    icon: &'static str,
+    pub name: &'static str,
+    pub command: &'static str,
+    pub icon: &'static str,
 }
 
 impl Suggestion {
@@ -1835,7 +1847,7 @@ impl Suggestion {
     }
 
     /// The ones installed on the host.
-    async fn installed() -> Vec<Suggestion> {
+    pub async fn installed() -> Vec<Suggestion> {
         let mut found = Vec::new();
         for s in Self::all() {
             let script = format!("command -v {}", s.command);
@@ -1868,21 +1880,6 @@ fn switch(label: &'static str, on: bool, message: fn(bool) -> Message) -> Elemen
         .push(text::body(label).width(Length::Fill))
         .push(widget::toggler(on).on_toggle(message))
         .into()
-}
-
-/// A group of settings: its title, a line saying what it's for, then it.
-fn group<'a>(title: &'static str, description: &'static str, content: Element<'a, Message>) -> Element<'a, Message> {
-    widget::Column::new()
-        .spacing(10)
-        .push(widget::divider::horizontal::light())
-        .push(widget::Column::new().spacing(2).push(text::title4(title)).push(text::caption(description)))
-        .push(content)
-        .into()
-}
-
-/// A setting with a line under it saying what it does.
-fn described<'a>(setting: Element<'a, Message>, description: &'static str) -> Element<'a, Message> {
-    widget::Column::new().spacing(2).push(setting).push(text::caption(description)).into()
 }
 
 /// How a section sits in the popup.
@@ -2040,8 +2037,6 @@ impl cosmic::Application for App {
             layout: 0,
             tiling: None,
             touchpad: desktop::touchpad(),
-            drag: None,
-            drag_over: None,
             pending: HashSet::new(),
             dirty: HashSet::new(),
             adjusting: None,
@@ -2081,13 +2076,12 @@ impl cosmic::Application for App {
             custom_on: Vec::new(),
             custom_asked: None,
             custom_polling: false,
-            custom_form: None,
-            suggestions: Vec::new(),
             pomodoro: pomodoro::Pomodoro::default(),
             weather: None,
             weather_read: None,
             weather_asked: 0,
             weather_shown: Instant::now(),
+            pinned: false,
             toggled: None,
             spun: None,
             scanned: None,
@@ -2158,13 +2152,6 @@ impl cosmic::Application for App {
                             Message::Page(page)
                         }));
                     }
-                    // The editor, on its tiles.
-                    "tiles" => {
-                        tasks.push(run(async {
-                            tokio::time::sleep(Duration::from_secs(6)).await;
-                            Message::Page(Page::Edit)
-                        }));
-                    }
                     // A card's name ("docker", "usage"): shown.
                     other => {
                         let Some(section) = Section::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(other)) else { continue };
@@ -2231,8 +2218,6 @@ impl cosmic::Application for App {
                 self.confirming = None;
                 // The QR holds the password: only on its page.
                 self.wifi_qr = None;
-                self.drag = None;
-                self.drag_over = None;
                 if page == Page::Hotspot {
                     if let Some(path) = self.net.hotspot.as_ref().map(|h| h.path.clone()) {
                         return run(async move { Message::HotspotPassword(sys::wifi_password(path).await) });
@@ -2248,19 +2233,22 @@ impl cosmic::Application for App {
                     self.details = None;
                     return run(async { Message::Details(sys::details().await) });
                 }
-                // Installed launchers, to offer as tiles.
-                if page == Page::Edit && self.suggestions.is_empty() {
-                    return run(async { Message::Suggestions(Suggestion::installed().await) });
-                }
             }
             Message::OpenSettings(card) => {
                 crate::settings::open(card);
-                return self.close();
+                // The popup stays beside it, without its grab (a click
+                // elsewhere would close it), to show each change as it's made.
+                if self.popup.is_some() {
+                    let close = self.close();
+                    self.pinned = true;
+                    return Task::batch([close, self.open()]);
+                }
             }
             Message::PrefsChanged => {
                 // Saved by the settings window (or by this applet: the same again).
                 let mut fresh = Prefs::load_shared();
-                fresh.custom = std::mem::take(&mut self.prefs.custom);
+                // The user's own tiles too: saved by the window just before.
+                fresh.custom = crate::config::load_custom();
                 fresh.recent_ssh = std::mem::take(&mut self.prefs.recent_ssh);
                 let wanted = self.weather_wanted();
                 let usage_was = self.usage_wanted();
@@ -2575,6 +2563,10 @@ impl cosmic::Application for App {
             Message::Tick => {
                 let mut tasks = Vec::new();
                 let now = Instant::now();
+                // The settings window closed: the popup beside it goes too.
+                if self.pinned && self.popup.is_some() && crate::settings::OPEN.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                    tasks.push(self.close());
+                }
                 if self.ddc_due.is_some_and(|due| due <= now) {
                     self.ddc_due = None;
                     tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));
@@ -3014,61 +3006,6 @@ impl cosmic::Application for App {
                 self.custom_polling = false;
                 self.custom_on = on;
             }
-            Message::EditCustom(id) => {
-                self.custom_form = Some(match id.and_then(|id| self.prefs.custom.iter().find(|c| c.id == id)) {
-                    Some(c) => c.clone(),
-                    None => crate::config::Custom::default(),
-                });
-            }
-            Message::CustomForm(field, value) => {
-                if let Some(form) = self.custom_form.as_mut() {
-                    *field(form) = value;
-                }
-            }
-            Message::CustomConfirm(on) => {
-                if let Some(form) = self.custom_form.as_mut() {
-                    form.confirm = on;
-                }
-            }
-            Message::SaveCustom => {
-                if let Some(mut form) = self.custom_form.take().filter(|f| !f.name.trim().is_empty() && !f.command.trim().is_empty()) {
-                    match self.prefs.custom.iter_mut().find(|c| c.id == form.id && form.id != 0) {
-                        Some(c) => *c = form,
-                        None => {
-                            form.id = self.prefs.custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
-                            self.prefs.tiles.push(Tile::Custom(form.id));
-                            self.prefs.custom.push(form);
-                        }
-                    }
-                    self.prefs.save_custom();
-                    self.prefs.save();
-                }
-            }
-            Message::DeleteCustom => {
-                if let Some(form) = self.custom_form.take() {
-                    self.prefs.custom.retain(|c| c.id != form.id);
-                    self.prefs.tiles.retain(|t| *t != Tile::Custom(form.id));
-                    self.prefs.small.retain(|t| *t != Tile::Custom(form.id));
-                    self.custom_on.retain(|id| *id != form.id);
-                    self.prefs.save_custom();
-                    self.prefs.save();
-                }
-            }
-            Message::CancelCustom => self.custom_form = None,
-            Message::Suggestions(found) => self.suggestions = found,
-            Message::AddSuggestion(s) => {
-                let id = self.prefs.custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
-                self.prefs.custom.push(crate::config::Custom {
-                    id,
-                    name: s.name.to_string(),
-                    command: s.command.to_string(),
-                    icon: s.icon.to_string(),
-                    ..Default::default()
-                });
-                self.prefs.tiles.push(Tile::Custom(id));
-                self.prefs.save_custom();
-                self.prefs.save();
-            }
             Message::TimerInput(input) => {
                 // Digits only, a day at most.
                 self.timer_input = input.chars().filter(char::is_ascii_digit).take(4).collect();
@@ -3194,35 +3131,6 @@ impl cosmic::Application for App {
                 }
                 self.page = Page::Main;
             }
-            Message::DragStart(i) => {
-                self.drag = Some(i);
-                self.drag_over = Some(i);
-            }
-            Message::DragOver(i) => self.drag_over = Some(i),
-            Message::DragEnd => {
-                if let (Some(from), Some(to)) = (self.drag.take(), self.drag_over.take()) {
-                    let len = self.prefs.tiles.len();
-                    if from < len && to < len {
-                        if from == to {
-                            // A click, not a drag: wide to small and back.
-                            let tile = self.prefs.tiles[from];
-                            match self.prefs.small.iter().position(|t| *t == tile) {
-                                Some(at) => _ = self.prefs.small.remove(at),
-                                None => self.prefs.small.push(tile),
-                            }
-                        } else {
-                            let tile = self.prefs.tiles.remove(from);
-                            self.prefs.tiles.insert(to, tile);
-                        }
-                        self.prefs.save();
-                    }
-                }
-            }
-            Message::ResetTiles => {
-                self.prefs.tiles = Tile::DEFAULT.to_vec();
-                self.prefs.small.clear();
-                self.prefs.save();
-            }
             Message::A11y(desktop::A11y::Ready(tx)) => self.a11y = Some(tx),
             Message::A11y(desktop::A11y::Event(event)) => match event {
                 desktop::AccessibilityEvent::Magnifier(on) => self.magnifier = Some(on),
@@ -3285,13 +3193,6 @@ impl cosmic::Application for App {
                     _ => Task::none(),
                 };
             }
-            Message::ShowTile(tile, on) => {
-                self.prefs.tiles.retain(|t| *t != tile);
-                if on {
-                    self.prefs.tiles.push(tile);
-                }
-                self.prefs.save();
-            }
             Message::Spawn(program, args) => {
                 crate::host::spawn(program, args);
                 return self.close();
@@ -3339,15 +3240,6 @@ impl cosmic::Application for App {
         subs.push(iced::time::every(Duration::from_secs(3600)).map(|_| Message::CheckUpdates));
         // ponytail: polls /proc for cameras every 3 s; inotify on /dev/video* if that costs.
         subs.push(iced::time::every(Duration::from_secs(3)).map(|_| Message::CheckCamera));
-        if self.drag.is_some() {
-            // Let go anywhere.
-            subs.push(iced::event::listen_with(|event, _, _| match event {
-                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => {
-                    Some(Message::DragEnd)
-                }
-                _ => None,
-            }));
-        }
         if self.popup.is_some() && self.prefs.layout == Layout::Side && self.opened.elapsed() < SLIDE {
             subs.push(iced::time::every(FAST).map(|_| Message::Frame));
         }

@@ -14,7 +14,8 @@ use cosmic::{
 };
 
 use crate::{
-    app::section_name,
+    app::{Suggestion, Tile, section_name},
+    config::Custom,
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
     usage::{self, ClaudeStatus, CodexStatus},
@@ -49,6 +50,7 @@ impl app::CosmicFlags for Flags {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Popup,
+    Tiles,
     Panel,
     About,
 }
@@ -57,6 +59,7 @@ impl Page {
     fn title(self) -> &'static str {
         match self {
             Page::Popup => T.popup,
+            Page::Tiles => T.tiles,
             Page::Panel => T.panel,
             Page::About => T.about,
         }
@@ -111,7 +114,27 @@ pub enum Message {
     SetupClaude,
     ClaudeSetupDone(Result<(), String>),
     Copy(String),
+    /// A tile in the grid taken, moved over another, let go (or clicked:
+    /// wide to small and back).
+    TileDragStart(usize),
+    TileDragOver(usize),
+    TileDragEnd,
+    ShowTile(Tile, bool),
+    ResetTiles,
+    /// The user's own tiles: one opened to change (none: a new one), its
+    /// fields, kept or not.
+    EditCustom(Option<u32>),
+    CustomForm(CustomField, String),
+    CustomConfirm(bool),
+    SaveCustom,
+    DeleteCustom,
+    CancelCustom,
+    Suggestions(Vec<Suggestion>),
+    AddSuggestion(Suggestion),
 }
+
+/// One of the custom tile form's fields.
+pub type CustomField = fn(&mut Custom) -> &mut String;
 
 /// Where a dragged card would go: before (or, from above, after) another
 /// one, or at the end of a column.
@@ -139,6 +162,14 @@ pub struct Settings {
     usage_probing: bool,
     claude_setting_up: bool,
     claude_setup_error: Option<String>,
+    tile_drag: Option<usize>,
+    tile_over: Option<usize>,
+    /// The user's own tiles: kept apart from the shared settings (see
+    /// `Prefs::custom`), read and written here as the applet does.
+    custom: Vec<Custom>,
+    custom_form: Option<Custom>,
+    /// Installed launchers, offered as tiles.
+    suggestions: Vec<Suggestion>,
 }
 
 impl Settings {
@@ -152,6 +183,17 @@ impl Settings {
 
     fn page(&self) -> Page {
         self.nav.active_data::<Page>().copied().unwrap_or(Page::Popup)
+    }
+
+    /// The user's own tiles changed, with the shared settings (the grid):
+    /// both as saved now. Theirs first, so the applet finds them when the
+    /// shared ones tell it to look.
+    fn change_custom(&mut self, change: impl FnOnce(&mut Vec<Custom>, &mut Prefs)) {
+        self.custom = crate::config::load_custom();
+        self.prefs = Prefs::load_shared();
+        change(&mut self.custom, &mut self.prefs);
+        crate::config::save_custom(&self.custom);
+        self.prefs.save();
     }
 
     fn scroll_top(&self) -> app::Task<Message> {
@@ -171,6 +213,14 @@ impl Settings {
 
     /// To a card's page, by its name ("weather").
     fn open_card(&mut self, name: &str) {
+        // "tiles": their page.
+        if name.eq_ignore_ascii_case("tiles") {
+            let tiles = self.nav.iter().find(|id| self.nav.data::<Page>(*id) == Some(&Page::Tiles));
+            if let Some(id) = tiles {
+                self.nav.activate(id);
+            }
+            return;
+        }
         let Some(section) = Section::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(name)) else { return };
         let popup = self.nav.iter().find(|id| self.nav.data::<Page>(*id) == Some(&Page::Popup));
         if let Some(id) = popup {
@@ -689,7 +739,7 @@ impl Settings {
             }
             Sub::Card(Section::Controls) => {
                 column.push(text::caption(T.card_controls_hint).into());
-                column.push(self.tiles());
+                column.push(self.tiles_page());
             }
             Sub::Card(Section::Usage) => {
                 column.push(text::caption(T.usage_hint).into());
@@ -702,17 +752,207 @@ impl Settings {
     }
 
     /// The controls card's: how its tiles show whether they're on.
-    fn tiles(&self) -> Element<'_, Message> {
-        settings::section()
+    /// The tiles: their style; the grid as it lays out on the popup (drag
+    /// to move, click to make wide or small, − to take off); the others to
+    /// add; and the user's own, with installed launchers offered.
+    fn tiles_page(&self) -> Element<'_, Message> {
+        let style = settings::section().title(T.tile_style).add(self.tile_style_cards());
+        let name = |tile: Tile| -> String {
+            match tile {
+                Tile::Custom(id) => self.custom.iter().find(|c| c.id == id).map_or(String::new(), |c| c.name.clone()),
+                _ => tile.name().to_string(),
+            }
+        };
+        let glyph = |tile: Tile| -> icon::Handle {
+            match tile {
+                Tile::Custom(id) => match self.custom.iter().find(|c| c.id == id).map(|c| c.icon.trim()).filter(|i| !i.is_empty()) {
+                    Some(icon_name) => icon::from_name(icon_name.to_string()).handle(),
+                    None => tile.glyph(),
+                },
+                _ => tile.glyph(),
+            }
+        };
+        // The grid, as on the popup: four columns, wide tiles taking two.
+        let mut grid = widget::Column::new().spacing(8);
+        for row in crate::app::rows(&self.prefs.tiles, &self.prefs.small) {
+            let mut line = widget::Row::new().spacing(8);
+            let mut used = 0;
+            for (i, tile) in row {
+                let small = self.prefs.small.contains(&tile);
+                let width = if small { 1 } else { 2 };
+                used += width;
+                let mut inner = widget::Row::new().spacing(8).align_y(Alignment::Center).push(icon::icon(glyph(tile)).size(18));
+                inner = if small {
+                    inner.push(widget::space().width(Length::Fill))
+                } else {
+                    inner.push(
+                        widget::container(text::body(name(tile)).wrapping(iced::widget::text::Wrapping::None)).width(Length::Fill).clip(true),
+                    )
+                };
+                inner = inner.push(
+                    button::icon(icon::from_name("list-remove-symbolic"))
+                        .class(crate::style::picked())
+                        .padding(2)
+                        .on_press(Message::ShowTile(tile, false)),
+                );
+                let dragged = self.tile_drag == Some(i);
+                let target = self.tile_drag.is_some() && self.tile_over == Some(i) && !dragged;
+                let cell = widget::container(inner)
+                    .padding([10, 10])
+                    .height(Length::Fixed(52.0))
+                    .width(Length::Fill)
+                    .class(cosmic::theme::Container::custom(move |theme| {
+                        let cosmic = theme.cosmic();
+                        widget::container::Style {
+                            background: Some(iced::Color::from(cosmic.button.base).scale_alpha(if dragged { 0.5 } else { 1.0 }).into()),
+                            text_color: Some(cosmic.button.on.into()),
+                            icon_color: Some(cosmic.button.on.into()),
+                            border: iced::Border {
+                                color: if target { cosmic.accent_color().into() } else { iced::Color::TRANSPARENT },
+                                width: 2.0,
+                                radius: cosmic.corner_radii.radius_m.into(),
+                            },
+                            ..Default::default()
+                        }
+                    }));
+                line = line.push(
+                    widget::container(
+                        widget::mouse_area(cell)
+                            .interaction(iced::mouse::Interaction::Grab)
+                            .on_press(Message::TileDragStart(i))
+                            .on_enter(Message::TileDragOver(i))
+                            .on_release(Message::TileDragEnd),
+                    )
+                    .width(Length::FillPortion(width)),
+                );
+            }
+            if used < 4 {
+                line = line.push(widget::space().width(Length::FillPortion(4 - used)));
+            }
+            grid = grid.push(line);
+        }
+        let layout = settings::section()
             .title(T.tiles)
             .add(
-                widget::Column::new()
-                    .spacing(10)
-                    .push(text::body(T.tile_style))
-                    .push(self.tile_style_cards())
-                    .push(text::caption(T.tiles_edit_hint)),
+                widget::Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(text::caption(T.edit_hint).width(Length::Fill))
+                    .push(button::standard(T.reset).leading_icon(icon::from_name("edit-undo-symbolic")).on_press(Message::ResetTiles)),
             )
-            .into()
+            .add(grid);
+        // The others, to add.
+        let hidden: Vec<Tile> = Tile::ALL
+            .into_iter()
+            .chain(self.custom.iter().map(|c| Tile::Custom(c.id)))
+            .filter(|t| !self.prefs.tiles.contains(t))
+            .collect();
+        let mut add = settings::section().title(T.add);
+        for four in hidden.chunks(4) {
+            let mut line = widget::Row::new().spacing(8);
+            for tile in four {
+                let cell = widget::Column::new()
+                    .spacing(4)
+                    .align_x(Alignment::Center)
+                    .push(
+                        button::custom(
+                            widget::Row::new()
+                                .spacing(4)
+                                .align_y(Alignment::Center)
+                                .push(icon::icon(glyph(*tile)).size(18))
+                                .push(icon::from_name("list-add-symbolic").size(12)),
+                        )
+                        .class(crate::style::tile(false))
+                        .padding([12, 14])
+                        .on_press(Message::ShowTile(*tile, true)),
+                    )
+                    .push(text::caption(name(*tile)).align_x(iced::alignment::Horizontal::Center));
+                line = line.push(widget::container(cell).center_x(Length::FillPortion(1)));
+            }
+            for _ in four.len()..4 {
+                line = line.push(widget::space().width(Length::FillPortion(1)));
+            }
+            add = add.add(line);
+        }
+        let mut column = widget::Column::new().spacing(24).push(style).push(layout);
+        if !hidden.is_empty() {
+            column = column.push(add);
+        }
+        column.push(self.custom_tiles()).into()
+    }
+
+    /// The user's own tiles: each to change, a new one, launchers to add.
+    fn custom_tiles(&self) -> Element<'_, Message> {
+        let mut section = settings::section().title(T.your_tiles).add(text::caption(T.your_tiles_hint));
+        if let Some(form) = &self.custom_form {
+            let field = |label: &'static str, hint: &'static str, value: &str, which: CustomField| {
+                widget::Column::new()
+                    .spacing(4)
+                    .push(text::body(label))
+                    .push(widget::text_input(hint, value.to_string()).on_input(move |v| Message::CustomForm(which, v)))
+            };
+            let ready = !form.name.trim().is_empty() && !form.command.trim().is_empty();
+            let mut buttons = widget::Row::new().spacing(8).push(widget::space().width(Length::Fill));
+            if form.id != 0 {
+                buttons = buttons.push(button::destructive(T.delete).on_press(Message::DeleteCustom));
+            }
+            buttons = buttons
+                .push(button::standard(T.cancel).on_press(Message::CancelCustom))
+                .push(button::suggested(T.save).on_press_maybe(ready.then_some(Message::SaveCustom)));
+            return section
+                .add(field(T.name, "", &form.name, |c| &mut c.name))
+                .add(field(T.command, "cosmic-term", &form.command, |c| &mut c.command))
+                .add(field(T.icon_name, "application-x-executable-symbolic", &form.icon, |c| &mut c.icon))
+                .add(
+                    widget::Column::new()
+                        .spacing(4)
+                        .push(field(T.status_command, "systemctl --user is-active -q syncthing", &form.status, |c| &mut c.status))
+                        .push(text::caption(T.status_command_hint)),
+                )
+                .add(settings::item::builder(T.ask_first).toggler(form.confirm, Message::CustomConfirm))
+                .add(buttons)
+                .into();
+        }
+        for c in &self.custom {
+            let icon_name = if c.icon.trim().is_empty() { "application-x-executable-symbolic" } else { c.icon.trim() };
+            section = section.add(
+                button::custom(
+                    widget::Row::new()
+                        .spacing(10)
+                        .align_y(Alignment::Center)
+                        .push(icon::from_name(icon_name.to_string()).size(18))
+                        .push(
+                            widget::Column::new()
+                                .push(text::body(c.name.as_str()))
+                                .push(text::caption(c.command.as_str()).wrapping(iced::widget::text::Wrapping::None))
+                                .width(Length::Fill),
+                        )
+                        .push(icon::from_name("edit-symbolic").size(16)),
+                )
+                .class(cosmic::theme::Button::MenuItem)
+                .padding([6, 8])
+                .width(Length::Fill)
+                .on_press(Message::EditCustom(Some(c.id))),
+            );
+        }
+        section = section.add(button::standard(T.new_tile).leading_icon(icon::from_name("list-add-symbolic")).on_press(Message::EditCustom(None)));
+        // Installed launchers not yet a tile.
+        let offered: Vec<Suggestion> =
+            self.suggestions.iter().copied().filter(|s| !self.custom.iter().any(|c| c.command == s.command)).collect();
+        if !offered.is_empty() {
+            let row = offered.into_iter().fold(widget::Row::new().spacing(6), |row, s| {
+                row.push(
+                    button::custom(
+                        widget::Row::new().spacing(6).align_y(Alignment::Center).push(icon::from_name(s.icon).size(16)).push(text::caption(s.name)),
+                    )
+                    .class(crate::style::tile(false))
+                    .padding([6, 10])
+                    .on_press(Message::AddSuggestion(s)),
+                )
+            });
+            section = section.add(widget::Column::new().spacing(6).push(text::body(T.suggestions)).push(widget::flex_row(vec![row.into()])));
+        }
+        section.into()
     }
 
     /// The weather card's: where, what its line says, the hours and the days.
@@ -1019,6 +1259,7 @@ impl Application for Settings {
         let mut nav = nav_bar::Model::default();
         for (page, icon_name) in [
             (Page::Popup, "view-app-grid-symbolic"),
+            (Page::Tiles, "view-grid-symbolic"),
             (Page::Panel, "preferences-panel-symbolic"),
             (Page::About, "help-about-symbolic"),
         ] {
@@ -1043,6 +1284,11 @@ impl Application for Settings {
             usage_probing: false,
             claude_setting_up: false,
             claude_setup_error: None,
+            tile_drag: None,
+            tile_over: None,
+            custom: crate::config::load_custom(),
+            custom_form: None,
+            suggestions: Vec::new(),
         };
         if let Some(card) = &flags.card {
             settings.open_card(card);
@@ -1058,7 +1304,8 @@ impl Application for Settings {
         } else {
             Task::none()
         };
-        (settings, Task::batch([title_task, probe_task]))
+        let suggestions = Task::perform(Suggestion::installed(), |found| cosmic::Action::App(Message::Suggestions(found)));
+        (settings, Task::batch([title_task, probe_task, suggestions]))
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
@@ -1098,7 +1345,90 @@ impl Application for Settings {
                 let custom = std::mem::take(&mut self.prefs.custom);
                 self.prefs = Prefs::load_shared();
                 self.prefs.custom = custom;
+                self.custom = crate::config::load_custom();
             }
+            Message::TileDragStart(i) => {
+                self.tile_drag = Some(i);
+                self.tile_over = Some(i);
+            }
+            Message::TileDragOver(i) => {
+                if self.tile_drag.is_some() {
+                    self.tile_over = Some(i);
+                }
+            }
+            Message::TileDragEnd => {
+                if let (Some(from), Some(to)) = (self.tile_drag.take(), self.tile_over.take()) {
+                    self.change(move |p| {
+                        if from >= p.tiles.len() || to >= p.tiles.len() {
+                            return;
+                        }
+                        if from == to {
+                            // A click, not a drag: wide to small and back.
+                            let tile = p.tiles[from];
+                            match p.small.iter().position(|t| *t == tile) {
+                                Some(at) => _ = p.small.remove(at),
+                                None => p.small.push(tile),
+                            }
+                        } else {
+                            let tile = p.tiles.remove(from);
+                            p.tiles.insert(to, tile);
+                        }
+                    });
+                }
+            }
+            Message::ShowTile(tile, on) => self.change(move |p| {
+                p.tiles.retain(|t| *t != tile);
+                if on {
+                    p.tiles.push(tile);
+                }
+            }),
+            Message::ResetTiles => self.change(|p| {
+                p.tiles = Tile::DEFAULT.to_vec();
+                p.small.clear();
+            }),
+            Message::EditCustom(id) => {
+                self.custom = crate::config::load_custom();
+                self.custom_form = Some(id.and_then(|id| self.custom.iter().find(|c| c.id == id).cloned()).unwrap_or_default());
+            }
+            Message::CustomForm(field, value) => {
+                if let Some(form) = self.custom_form.as_mut() {
+                    *field(form) = value;
+                }
+            }
+            Message::CustomConfirm(on) => {
+                if let Some(form) = self.custom_form.as_mut() {
+                    form.confirm = on;
+                }
+            }
+            Message::SaveCustom => {
+                if let Some(form) = self.custom_form.take().filter(|f| !f.name.trim().is_empty() && !f.command.trim().is_empty()) {
+                    self.change_custom(move |custom, p| match custom.iter_mut().find(|c| c.id == form.id && form.id != 0) {
+                        Some(c) => *c = form,
+                        None => {
+                            let mut form = form;
+                            form.id = custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+                            p.tiles.push(Tile::Custom(form.id));
+                            custom.push(form);
+                        }
+                    });
+                }
+            }
+            Message::DeleteCustom => {
+                if let Some(form) = self.custom_form.take() {
+                    self.change_custom(move |custom, p| {
+                        custom.retain(|c| c.id != form.id);
+                        p.tiles.retain(|t| *t != Tile::Custom(form.id));
+                        p.small.retain(|t| *t != Tile::Custom(form.id));
+                    });
+                }
+            }
+            Message::CancelCustom => self.custom_form = None,
+            Message::Suggestions(found) => self.suggestions = found,
+            Message::AddSuggestion(s) => self.change_custom(move |custom, p| {
+                let id = custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+                custom.push(Custom { id, name: s.name.to_string(), command: s.command.to_string(), icon: s.icon.to_string(), ..Default::default() });
+                p.tiles.push(Tile::Custom(id));
+            }),
             Message::Sub(sub) => {
                 if self.sub != sub {
                     self.sub = sub;
@@ -1227,6 +1557,17 @@ impl Application for Settings {
 
     fn subscription(&self) -> Subscription<Message> {
         let changes = crate::config::prefs_changes().map(|()| Message::Reload);
+        // A tile let go anywhere.
+        if self.tile_drag.is_some() {
+            let release = iced::event::listen_with(|event, _, _| match event {
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
+                | iced::Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => {
+                    Some(Message::TileDragEnd)
+                }
+                _ => None,
+            });
+            return Subscription::batch([changes, release]);
+        }
         if self.drag.is_none() {
             return changes;
         }
@@ -1251,6 +1592,7 @@ impl Application for Settings {
                 let page = self.page();
                 let body = match page {
                     Page::Popup => self.popup(),
+                    Page::Tiles => self.tiles_page(),
                     Page::Panel => self.panel(),
                     Page::About => self.about(),
                 };
@@ -1502,6 +1844,10 @@ fn detail_name(detail: Detail) -> &'static str {
     }
 }
 
+/// How many settings windows the applet started that still run: while one
+/// does, the popup stays open beside it (see `App::pinned`).
+pub static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Opens the window from the applet: Orbit again, in a process of its own.
 pub fn open(card: Option<&str>) {
     let exe = match std::env::current_exe() {
@@ -1523,7 +1869,11 @@ pub fn open(card: Option<&str>) {
     match result {
         // Reaped by a thread, not left a zombie.
         Ok(mut child) => {
-            std::thread::spawn(move || child.wait());
+            OPEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::thread::spawn(move || {
+                _ = child.wait();
+                OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            });
         }
         Err(err) => tracing::warn!("cannot open the settings: {err}"),
     }

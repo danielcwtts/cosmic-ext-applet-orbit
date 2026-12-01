@@ -514,7 +514,7 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// The user's tiles. A file that doesn't read (a hand edit gone wrong) is
 /// moved aside, not later overwritten with nothing.
-fn load_custom() -> Vec<Custom> {
+pub fn load_custom() -> Vec<Custom> {
     let Some(path) = custom_path() else { return Vec::new() };
     let Ok(bytes) = std::fs::read(&path) else { return Vec::new() };
     serde_json::from_slice(&bytes).unwrap_or_else(|err| {
@@ -525,15 +525,8 @@ fn load_custom() -> Vec<Custom> {
     })
 }
 
-impl Prefs {
-    /// The user's tiles, saved on their own: only when they change.
-    pub fn save_custom(&self) {
-        save_custom(&self.custom);
-    }
-}
-
 /// Written whole and then moved into place, readable by the user alone.
-fn save_custom(custom: &[Custom]) {
+pub fn save_custom(custom: &[Custom]) {
     let Some(path) = custom_path() else { return };
     if let Err(err) = write_private(&path, &serde_json::to_vec_pretty(custom).unwrap_or_default()) {
         tracing::warn!("cannot save your tiles: {err}");

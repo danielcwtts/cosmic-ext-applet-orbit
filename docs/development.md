@@ -108,9 +108,11 @@ Options:
   `clocks`, `notes`, `docker` (its first stack open), `services`, `ssh`,
   `ports`, `vms`, `usage`;
   `find:<text>` searches the services card for that
-- a page: `displays`, `network`, `bluetooth-page`, `keepawake`; the editor on a tab:
-  `appearance`, `panel`, `tiles`, `cards`; a card's own settings:
-  `settings:weather`, `settings:clocks`, `settings:usage`
+- a page: `displays`, `network`, `bluetooth-page`, `keepawake`
+
+The settings window is its own: `cosmic-ext-applet-orbit --settings [page]`,
+where the page is `tiles` or a card's name (`weather`, `clocks`, `usage`,
+`controls`).
 - `user`: your name and picture in the header
 
 ## Releasing

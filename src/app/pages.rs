@@ -417,7 +417,6 @@ impl App {
                 }
                 column = column.push(self.more(&["keyboard"]));
             }
-            Page::Edit => column = column.push(self.edit_page()),
             Page::Password => column = column.push(self.password_page()),
             Page::Main => {}
         }
