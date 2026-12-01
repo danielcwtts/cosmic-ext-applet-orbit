@@ -329,3 +329,4 @@ keyboard-shortcut = میان‌بر صفحه‌کلید
 shortcut-command = باز کردن Orbit با صفحه‌کلید
 shortcut-hint = در تنظیمات COSMIC یک میان‌بر سفارشی اضافه کنید که این فرمان را اجرا کند. در پنجرهٔ بازشو، Tab بین دکمه‌ها جابه‌جا می‌شود، Enter یکی را می‌زند و Esc بازمی‌گردد.
 open-shortcuts = میان‌برها…
+phone-send-files = Send files

@@ -295,6 +295,7 @@ no-phone = No phone in reach
 phone-ring = Ring
 phone-ping = Ping
 phone-send-clipboard = Send the clipboard
+phone-send-files = Send files
 card-phone-hint = Phones paired with KDE Connect: battery, ringing, notifications
 next-meeting = Next meeting
 next-meeting-hint = A meeting about to start today, and the minutes left.

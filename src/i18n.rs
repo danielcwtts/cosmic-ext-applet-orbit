@@ -350,6 +350,7 @@ strings!(
     phone_ring,
     phone_ping,
     phone_send_clipboard,
+    phone_send_files,
     card_phone_hint,
     next_meeting,
     next_meeting_hint,

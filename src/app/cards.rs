@@ -1154,7 +1154,8 @@ impl App {
                     .push(about)
                     .push_maybe(d.ring.then(|| tip_button("audio-volume-high-symbolic", T.phone_ring, Some(Message::PhoneSend(id(), "findmyphone", "ring")))))
                     .push_maybe(d.ping.then(|| tip_button("mail-send-symbolic", T.phone_ping, Some(Message::PhoneSend(id(), "ping", "sendPing")))))
-                    .push_maybe(d.share.then(|| tip_button("edit-paste-symbolic", T.phone_send_clipboard, Some(Message::PhoneClipboard(id()))))),
+                    .push_maybe(d.share.then(|| tip_button("edit-paste-symbolic", T.phone_send_clipboard, Some(Message::PhoneClipboard(id())))))
+                    .push_maybe(d.share.then(|| tip_button("document-send-symbolic", T.phone_send_files, Some(Message::PhoneSendFiles(id()))))),
             );
             for n in &d.notifications {
                 let head = if n.title.is_empty() { n.app.clone() } else { format!("{} · {}", n.app, n.title) };

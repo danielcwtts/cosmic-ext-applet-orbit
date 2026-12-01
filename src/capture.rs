@@ -2,10 +2,9 @@
 
 //! Recording the screen with gpu-screen-recorder, and picking a color off it.
 
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
-use futures::StreamExt;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::Value;
 
 const FLATPAK: &str = "com.dec05eba.gpu_screen_recorder";
 
@@ -93,46 +92,12 @@ pub async fn pick_color() -> Result<Option<String>, String> {
 }
 
 async fn portal_color() -> Result<Option<(f64, f64, f64)>, String> {
-    let fail = |e: zbus::Error| e.to_string();
-    let conn = crate::bus::session().await.map_err(fail)?;
-    static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let token = format!("orbit{}", ASKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-    let sender = conn.unique_name().ok_or("no bus name")?.trim_start_matches(':').replace('.', "_");
-    // The answer comes on a request object named by our token: listened
-    // for before asking, so it can't come first.
-    let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface("org.freedesktop.portal.Request")
-        .and_then(|r| r.member("Response"))
-        .and_then(|r| r.path(path.as_str()))
-        .map_err(fail)?
-        .build();
-    let mut responses = zbus::MessageStream::for_match_rule(rule, &conn, Some(1)).await.map_err(fail)?;
-    let options = HashMap::from([("handle_token", Value::from(token.as_str()))]);
-    conn.call_method(
-        Some("org.freedesktop.portal.Desktop"),
-        "/org/freedesktop/portal/desktop",
-        Some("org.freedesktop.portal.Screenshot"),
-        "PickColor",
-        &("", options),
-    )
-    .await
-    .map_err(fail)?;
-    let message = match tokio::time::timeout(Duration::from_secs(120), responses.next()).await {
-        Ok(Some(Ok(message))) => message,
-        _ => return Ok(None),
-    };
-    let (code, results): (u32, HashMap<String, OwnedValue>) = message.body().deserialize().map_err(fail)?;
-    match code {
-        0 => results
-            .get("color")
-            .and_then(|c| <(f64, f64, f64)>::try_from(c.clone()).ok())
-            .map(Some)
-            .ok_or_else(|| "no color".into()),
-        1 => Ok(None),
-        _ => Err("the portal couldn't pick".into()),
-    }
+    let results = crate::bus::portal("org.freedesktop.portal.Screenshot", "PickColor", |token| {
+        ("", HashMap::from([("handle_token", Value::from(token))]))
+    })
+    .await?;
+    let Some(results) = results else { return Ok(None) };
+    results.get("color").and_then(|c| <(f64, f64, f64)>::try_from(c.clone()).ok()).map(Some).ok_or_else(|| "no color".into())
 }
 
 /// The portal's 0..1 channels as "#rrggbb".

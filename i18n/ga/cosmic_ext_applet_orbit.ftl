@@ -329,3 +329,4 @@ keyboard-shortcut = Aicearra méarchláir
 shortcut-command = Oscail Orbit ón méarchlár
 shortcut-hint = I Socruithe COSMIC, cuir aicearra saincheaptha leis a ritheann an t-ordú seo. Sa phreabfhuinneog, bogann Tab idir cnaipí, brúnn Enter ceann, agus téann Esc siar.
 open-shortcuts = Aicearraí…
+phone-send-files = Send files
