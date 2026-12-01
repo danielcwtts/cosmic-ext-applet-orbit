@@ -284,6 +284,10 @@ pub struct App {
     brightness: Option<f32>,
     audio: Audio,
     media: Option<Media>,
+    /// The player picked to show, by bus name, when several are on.
+    chosen_player: Option<String>,
+    /// When the wheel last turned the players.
+    player_wheeled: Option<Instant>,
     dnd: bool,
     dark: bool,
     now: Zoned,
@@ -652,6 +656,10 @@ pub enum Message {
     Brightness(Option<f32>),
     Audio(Audio),
     Media(Option<Media>),
+    /// Show this player (a bus name) of several.
+    MediaPlayer(String),
+    /// The wheel over the player: the next or the one before.
+    MediaWheel(iced::mouse::ScrollDelta),
     Events(civil::Date, Option<HashMap<civil::Date, Vec<Event>>>),
     /// Today's events read again, for the next meeting.
     ReadToday,
@@ -723,6 +731,8 @@ pub enum Message {
     ToggleWeather,
     Notification(notifications::Event),
     NotificationOpen(u64),
+    /// One of its app's own actions, by key.
+    NotificationAction(u64, String),
     NotificationDismiss(u64),
     NotificationsClear,
     NotificationSnooze(u64),
@@ -879,10 +889,13 @@ impl App {
                 wait().await;
                 Message::Brightness(sys::brightness().await.ok().flatten())
             }),
-            Source::Media => run(async move {
-                wait().await;
-                Message::Media(media::read().await)
-            }),
+            Source::Media => {
+                let chosen = self.chosen_player.clone();
+                run(async move {
+                    wait().await;
+                    Message::Media(media::read(chosen).await)
+                })
+            }
         }
     }
 
@@ -2509,6 +2522,8 @@ impl cosmic::Application for App {
             brightness: None,
             audio: Audio::default(),
             media: None,
+            chosen_player: None,
+            player_wheeled: None,
             dnd: DND.get(),
             dark: DARK.get(),
             now: Zoned::now(),
@@ -3628,7 +3643,8 @@ impl cosmic::Application for App {
                 }
                 self.keep_notifications();
             }
-            Message::NotificationOpen(key) => {
+            Message::NotificationOpen(key) => return self.update(Message::NotificationAction(key, "default".into())),
+            Message::NotificationAction(key, action) => {
                 let Some(n) = self.notifications.iter().find(|n| n.key == key).cloned() else { return Task::none() };
                 self.notifications.retain(|n| n.key != key);
                 self.keep_notifications();
@@ -3637,10 +3653,10 @@ impl cosmic::Application for App {
                 if n.restored {
                     return close;
                 }
-                if !n.actions.iter().any(|(action, _)| action == "default") {
+                if !n.actions.iter().any(|(key, _)| *key == action) {
                     return Task::batch([close, fire(notifications::dismiss(vec![n.id]))]);
                 }
-                return Task::batch([close, fire(notifications::invoke(n.id, "default".into()))]);
+                return Task::batch([close, fire(notifications::invoke(n.id, action))]);
             }
             Message::NotificationDismiss(key) => {
                 let live: Vec<u32> = self.notifications.iter().filter(|n| n.key == key && !n.restored).map(|n| n.id).collect();
@@ -3970,6 +3986,32 @@ impl cosmic::Application for App {
             Message::Profile(profile) => {
                 self.profiles.active = profile.clone();
                 return fire(async move { log("power profile", sys::set_profile(profile).await) });
+            }
+            Message::MediaPlayer(bus) => {
+                self.chosen_player = Some(bus);
+                return self.refresh(Source::Media);
+            }
+            // A player a turn, as the month's wheel: mouse_area tells each
+            // event twice and a touchpad sends dozens.
+            Message::MediaWheel(delta) => {
+                if self.player_wheeled.is_some_and(|at| at.elapsed() < Duration::from_millis(250)) {
+                    return Task::none();
+                }
+                let y = match delta {
+                    iced::mouse::ScrollDelta::Lines { y, .. } | iced::mouse::ScrollDelta::Pixels { y, .. } => y,
+                };
+                let Some(media) = &self.media else { return Task::none() };
+                let count = media.players.len();
+                if y == 0.0 || count < 2 {
+                    return Task::none();
+                }
+                self.player_wheeled = Some(Instant::now());
+                // From the one picked: the read showing it may not be in yet.
+                let current = self.chosen_player.as_ref().filter(|c| media.players.contains(c)).unwrap_or(&media.bus);
+                let at = media.players.iter().position(|b| b == current).unwrap_or(0);
+                // Down (y below 0) is the next.
+                let to = if y < 0.0 { (at + 1) % count } else { (at + count - 1) % count };
+                return self.update(Message::MediaPlayer(media.players[to].clone()));
             }
             Message::MediaControl(method) => {
                 if let Some(media) = &self.media {
