@@ -104,6 +104,8 @@ strings!(
     panel_icons,
     islands,
     panel_spacing,
+    group_icons,
+    group_icons_hint,
     small,
     medium,
     large,

@@ -621,6 +621,11 @@ impl Settings {
                     p.spacing,
                     |p, v| p.spacing = v,
                 )))
+                .add(
+                    settings::item::builder(T.group_icons)
+                        .description(T.group_icons_hint)
+                        .control(switch(p.group_icons, |p, on| p.group_icons = on)),
+                )
                 .into(),
             alerts.into(),
             self.shortcut(),
@@ -662,10 +667,10 @@ impl Settings {
         let with_text = |handle: icon::Handle, label: String| -> Element<'static, Message> {
             widget::Row::new().spacing(4).align_y(Alignment::Center).push(glyph(handle, false)).push(text::body(label)).into()
         };
-        let mut items = vec![
-            glyph(named("network-wireless-signal-excellent-symbolic"), false),
-            glyph(named("audio-volume-high-symbolic"), false),
-        ];
+        // In the panel's order and groups: the tiles' icons, then network,
+        // volume, battery, then the readouts and the clock.
+        let mut groups = Vec::new();
+        let mut items = Vec::new();
         // A tile that's on (Do not disturb), and two that are off.
         if p.panel_icons != PanelIcons::None {
             items.push(glyph(named("notification-disabled-symbolic"), false));
@@ -674,7 +679,11 @@ impl Settings {
             items.push(glyph(named("airplane-mode-symbolic"), true));
             items.push(glyph(crate::icons::dark_style(), true));
         }
+        groups.push(std::mem::take(&mut items));
+        items.push(glyph(named("network-wireless-signal-excellent-symbolic"), false));
+        items.push(glyph(named("audio-volume-high-symbolic"), false));
         items.push(glyph(crate::icons::battery(64.0, false, false), false));
+        groups.push(std::mem::take(&mut items));
         if p.sections.contains(&Section::Usage) && p.usage_panel {
             items.push(with_text(crate::icons::meter(42.0, 18.0), "42%".into()));
         }
@@ -691,8 +700,15 @@ impl Settings {
             let now = jiff::Zoned::now();
             items.push(text::body(format!("{}  {}", i18n::short_date(now.date()), i18n::clock(now.time()))).into());
         }
+        groups.push(items);
         let gap = p.spacing.gap(cosmic::theme::spacing().space_xs);
-        let bar = widget::container(widget::row::with_children(items).spacing(gap).align_y(Alignment::Center))
+        // As on the panel: with groups spaced out, twice the gap between
+        // them, at least 6 more.
+        let row = |children: Vec<Element<'static, Message>>, spacing: u16| -> Element<'static, Message> {
+            widget::row::with_children(children).spacing(spacing).align_y(Alignment::Center).into()
+        };
+        let groups = groups.into_iter().filter(|g| !g.is_empty()).map(|g| row(g, gap)).collect();
+        let bar = widget::container(row(groups, if p.group_icons { gap + gap.max(6) } else { gap }))
             .padding([6, 12])
             .class(cosmic::theme::Container::custom(|theme| {
                 let cosmic = theme.cosmic();

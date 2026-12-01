@@ -4530,21 +4530,35 @@ impl cosmic::Application for App {
         if !self.audio.recording.is_empty() {
             icons.push(tip(icon("audio-input-microphone-symbolic", Shade::Plain), i18n::using("recording", &self.audio.recording)));
         }
-        if self.vpn_on() {
-            let names: Vec<&str> = self.net.vpns.iter().filter(|v| v.active.is_some()).map(|v| v.name.as_str()).collect();
-            icons.push(tip(icon("network-vpn-symbolic", Shade::Plain), format!("VPN: {}", names.join(", "))));
-        }
-        let ap = self.net.access_points.iter().find(|a| a.active);
-        icons.push(match &self.net.primary {
-            Some(p) if p.wired => tip(icon("network-wired-symbolic", Shade::Plain), format!("{}: {}", T.wired, p.name)),
-            Some(p) => {
-                let strength = ap.map_or(0, |a| a.strength);
-                tip(icon(wifi_icon(strength), Shade::Plain), format!("{} · {strength}%", ap.map_or(p.name.as_str(), |a| a.ssid.as_str())))
+        // Ordered from what comes and goes to what's always there, so the
+        // steady ones (network, volume, battery) and the clock keep their
+        // place: the button's right edge stays put on the panel, and an icon
+        // showing up only pushes the ones on its left. Alerts first, then the
+        // modes that are on, then links that come and go, then the steady
+        // three, then the readouts and the clock.
+        //
+        // Grouped in three, with a wider gap between when asked for: what's
+        // come up (alerts and modes), the system's state (links, volume,
+        // battery), and the readouts with the clock. An empty group leaves
+        // no gap.
+        let mut groups: Vec<Vec<Element<'_, Message>>> = Vec::new();
+        // The tiles' own icons: the ones on, or all with the off ones faint.
+        for tile in self.prefs.tiles.iter().filter(|t| !t.has_status_icon() && self.available(**t)) {
+            // A recording has its own dot.
+            if *tile == Tile::Record {
+                continue;
             }
-            None if self.wifi_lost.is_some() => tip(icon("network-wireless-offline-symbolic", Shade::Alert), T.wifi_dropped.to_string()),
-            None if self.net.wifi_enabled => tip(icon("network-wireless-offline-symbolic", Shade::Plain), T.not_connected.to_string()),
-            None => tip(icon("network-offline-symbolic", Shade::Plain), T.not_connected.to_string()),
-        });
+            let view = self.tile(*tile);
+            let shortcut = matches!(tile, Tile::Screenshot | Tile::Workspaces | Tile::ColorPicker);
+            let shade = match self.prefs.panel_icons {
+                PanelIcons::Active if view.on => Shade::Plain,
+                PanelIcons::All if !shortcut => if view.on { Shade::Plain } else { Shade::Faint },
+                _ => continue,
+            };
+            let text = if view.subtitle.is_empty() { view.title.clone() } else { format!("{} · {}", view.title, view.subtitle) };
+            icons.push(tip(status_icon(view.icon, size, shade), text));
+        }
+        groups.push(std::mem::take(&mut icons));
         let connected: Vec<String> = self
             .bt
             .devices
@@ -4566,6 +4580,21 @@ impl cosmic::Application for App {
             None if !connected.is_empty() => icons.push(tip(icon("bluetooth-active-symbolic", Shade::Plain), connected.join(", "))),
             None => {}
         }
+        if self.vpn_on() {
+            let names: Vec<&str> = self.net.vpns.iter().filter(|v| v.active.is_some()).map(|v| v.name.as_str()).collect();
+            icons.push(tip(icon("network-vpn-symbolic", Shade::Plain), format!("VPN: {}", names.join(", "))));
+        }
+        let ap = self.net.access_points.iter().find(|a| a.active);
+        icons.push(match &self.net.primary {
+            Some(p) if p.wired => tip(icon("network-wired-symbolic", Shade::Plain), format!("{}: {}", T.wired, p.name)),
+            Some(p) => {
+                let strength = ap.map_or(0, |a| a.strength);
+                tip(icon(wifi_icon(strength), Shade::Plain), format!("{} · {strength}%", ap.map_or(p.name.as_str(), |a| a.ssid.as_str())))
+            }
+            None if self.wifi_lost.is_some() => tip(icon("network-wireless-offline-symbolic", Shade::Alert), T.wifi_dropped.to_string()),
+            None if self.net.wifi_enabled => tip(icon("network-wireless-offline-symbolic", Shade::Plain), T.not_connected.to_string()),
+            None => tip(icon("network-offline-symbolic", Shade::Plain), T.not_connected.to_string()),
+        });
         let output = self.audio.outputs.iter().find(|o| o.default).map_or("", |o| o.description.as_str());
         let speaker = if self.audio.muted {
             tip(icon("audio-volume-muted-symbolic", Shade::Plain), format!("{output} · {}", T.muted))
@@ -4573,22 +4602,6 @@ impl cosmic::Application for App {
             tip(icon("audio-volume-high-symbolic", Shade::Plain), format!("{output} · {:.0}%", self.audio.volume * 100.0))
         };
         icons.push(speaker);
-        // The tiles' own icons: the ones on, or all with the off ones faint.
-        for tile in self.prefs.tiles.iter().filter(|t| !t.has_status_icon() && self.available(**t)) {
-            // A recording has its own dot.
-            if *tile == Tile::Record {
-                continue;
-            }
-            let view = self.tile(*tile);
-            let shortcut = matches!(tile, Tile::Screenshot | Tile::Workspaces | Tile::ColorPicker);
-            let shade = match self.prefs.panel_icons {
-                PanelIcons::Active if view.on => Shade::Plain,
-                PanelIcons::All if !shortcut => if view.on { Shade::Plain } else { Shade::Faint },
-                _ => continue,
-            };
-            let text = if view.subtitle.is_empty() { view.title.clone() } else { format!("{} · {}", view.title, view.subtitle) };
-            icons.push(tip(status_icon(view.icon, size, shade), text));
-        }
         if let Some(b) = &self.battery {
             // Just plugged in: the fill sweeps up to where it is, a bolt flashing over it.
             let zap = self.plugged.and_then(|at| flourish::zap(at.elapsed()));
@@ -4605,6 +4618,7 @@ impl cosmic::Application for App {
             }
             icons.push(tip(shown, format!("{:.0}%{left}", b.percent)));
         }
+        groups.push(std::mem::take(&mut icons));
         // Each assistant's meter (its session and week) and the session's
         // share; every window and when it starts over, on hover.
         let read: Vec<&usage::Provider> = self.usage.iter().collect();
@@ -4666,11 +4680,19 @@ impl cosmic::Application for App {
             };
             icons.push(tip(applet.text(clock).into(), i18n::long_date(date)));
         }
-        let content: Element<'_, Message> = if horizontal {
-            widget::row::with_children(icons).spacing(gap).align_y(Alignment::Center).into()
-        } else {
-            widget::column::with_children(icons).spacing(gap).align_x(Alignment::Center).into()
-        };
+        groups.push(icons);
+        // Twice the gap, but never less than 6 more, so it shows even at
+        // Small. Off, the groups sit as close as their icons.
+        let between = if self.prefs.group_icons { gap + gap.max(6) } else { gap };
+        fn line(children: Vec<Element<'_, Message>>, spacing: u16, horizontal: bool) -> Element<'_, Message> {
+            if horizontal {
+                widget::row::with_children(children).spacing(spacing).align_y(Alignment::Center).into()
+            } else {
+                widget::column::with_children(children).spacing(spacing).align_x(Alignment::Center).into()
+            }
+        }
+        let groups = groups.into_iter().filter(|g| !g.is_empty()).map(|g| line(g, gap, horizontal)).collect();
+        let content = line(groups, between, horizontal);
         let (major, minor) = applet.suggested_padding(true);
         let button = button::custom(content)
             .padding(if horizontal { [minor, major] } else { [major, minor] })

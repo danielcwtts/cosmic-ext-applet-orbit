@@ -330,6 +330,9 @@ pub struct Prefs {
     /// Each part of the popup on its own, or all on one surface.
     pub islands: bool,
     pub spacing: Spacing,
+    /// More space between the panel's groups of icons: alerts and modes,
+    /// the system's state, the readouts and the clock.
+    pub group_icons: bool,
     /// The sound page's per-app volumes open.
     pub mixer_open: bool,
     /// The pomodoro's time left on the panel while it runs.
@@ -444,6 +447,7 @@ impl Default for Prefs {
             calendar_open: false,
             islands: false,
             spacing: Spacing::Medium,
+            group_icons: false,
             mixer_open: false,
             pomodoro_panel: true,
             bt_battery_panel: true,
