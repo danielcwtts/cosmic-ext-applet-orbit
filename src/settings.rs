@@ -15,7 +15,7 @@ use cosmic::{
 
 use crate::{
     app::{Suggestion, Tile, section_name},
-    config::Custom,
+    config::{Custom, SCENE_ICONS, Scene},
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
     usage::{self, ClaudeStatus, CodexStatus},
@@ -135,6 +135,14 @@ pub enum Message {
     Suggestions(Vec<Suggestion>),
     KdeConnect(bool),
     AddSuggestion(Suggestion),
+    /// Scenes: one opened to change (none: a new one), the form as
+    /// changed, kept or not; a suggested one added as it is.
+    EditScene(Option<u32>),
+    SceneForm(Scene),
+    SaveScene,
+    DeleteScene,
+    CancelScene,
+    AddScene(Scene),
 }
 
 /// One of the custom tile form's fields.
@@ -179,6 +187,8 @@ pub struct Settings {
     suggestions: Vec<Suggestion>,
     /// KDE Connect there: the phone card offered.
     kdeconnect: bool,
+    /// A scene being made or changed.
+    scene_form: Option<Scene>,
 }
 
 impl Settings {
@@ -797,12 +807,17 @@ impl Settings {
         let name = |tile: Tile| -> String {
             match tile {
                 Tile::Custom(id) => self.custom.iter().find(|c| c.id == id).map_or(String::new(), |c| c.name.clone()),
+                Tile::Scene(id) => self.prefs.scenes.iter().find(|s| s.id == id).map_or(String::new(), |s| s.name.clone()),
                 _ => tile.name().to_string(),
             }
         };
         let glyph = |tile: Tile| -> icon::Handle {
             match tile {
                 Tile::Custom(id) => match self.custom.iter().find(|c| c.id == id).map(|c| c.icon.trim()).filter(|i| !i.is_empty()) {
+                    Some(icon_name) => icon::from_name(icon_name.to_string()).handle(),
+                    None => tile.glyph(),
+                },
+                Tile::Scene(id) => match self.prefs.scenes.iter().find(|s| s.id == id).map(|s| s.icon.trim()).filter(|i| !i.is_empty()) {
                     Some(icon_name) => icon::from_name(icon_name.to_string()).handle(),
                     None => tile.glyph(),
                 },
@@ -883,6 +898,7 @@ impl Settings {
         let hidden: Vec<Tile> = Tile::ALL
             .into_iter()
             .chain(self.custom.iter().map(|c| Tile::Custom(c.id)))
+            .chain(self.prefs.scenes.iter().map(|s| Tile::Scene(s.id)))
             .filter(|t| !self.prefs.tiles.contains(t))
             .collect();
         let mut add = settings::section().title(T.add);
@@ -916,7 +932,147 @@ impl Settings {
         if !hidden.is_empty() {
             column = column.push(add);
         }
-        column.push(self.custom_tiles()).into()
+        column.push(self.custom_tiles()).push(self.scenes()).into()
+    }
+
+    /// Scenes: each to change, a new one, a few to start from.
+    fn scenes(&self) -> Element<'_, Message> {
+        let mut section = settings::section().title(T.scenes).add(text::caption(T.scenes_hint));
+        if let Some(form) = &self.scene_form {
+            // Each change sends the whole form, changed.
+            let edit = |f: fn(&mut Scene, usize)| {
+                let form = form.clone();
+                move |i| {
+                    let mut s = form.clone();
+                    f(&mut s, i);
+                    Message::SceneForm(s)
+                }
+            };
+            // Leave as is, on, off.
+            let tri = |label: &'static str, now: Option<bool>, on: &'static str, off: &'static str, f: fn(&mut Scene, usize)| {
+                let at = match now {
+                    None => 0,
+                    Some(true) => 1,
+                    Some(false) => 2,
+                };
+                settings::item(label, widget::dropdown(vec![T.leave_as_is, on, off], Some(at), edit(f)))
+            };
+            // A level, set or left; its slider while set.
+            let level = |label: &'static str, now: Option<f32>, f: fn(&mut Scene, Option<f32>)| {
+                let toggle = {
+                    let form = form.clone();
+                    move |on: bool| {
+                        let mut s = form.clone();
+                        f(&mut s, on.then_some(0.5));
+                        Message::SceneForm(s)
+                    }
+                };
+                let mut column = widget::Column::new().spacing(4).push(settings::item(label, widget::toggler(now.is_some()).on_toggle(toggle)));
+                if let Some(value) = now {
+                    let form = form.clone();
+                    column = column.push(
+                        widget::Row::new()
+                            .spacing(12)
+                            .align_y(Alignment::Center)
+                            .push(
+                                widget::slider(0.0..=1.0, value, move |v| {
+                                    let mut s = form.clone();
+                                    f(&mut s, Some(v));
+                                    Message::SceneForm(s)
+                                })
+                                .step(0.01_f32),
+                            )
+                            .push(text::body(format!("{:.0}%", value * 100.0)).width(Length::Fixed(44.0))),
+                    );
+                }
+                column
+            };
+            let mut icons = widget::Row::new().spacing(6);
+            for name in SCENE_ICONS {
+                let picked = form.icon == name || (form.icon.is_empty() && name == SCENE_ICONS[0]);
+                icons = icons.push(
+                    button::custom(icon::from_name(name).size(18))
+                        .class(crate::style::tile(picked))
+                        .padding([8, 10])
+                        .on_press(Message::SceneForm(Scene { icon: name.to_string(), ..form.clone() })),
+                );
+            }
+            const PROFILES: [&str; 3] = ["power-saver", "balanced", "performance"];
+            let power_at = form.power.as_deref().and_then(|p| PROFILES.iter().position(|q| *q == p)).map_or(0, |i| i + 1);
+            let mut power_names = vec![T.leave_as_is];
+            power_names.extend(PROFILES.map(crate::app::profile_name));
+            let power = widget::dropdown(
+                power_names,
+                Some(power_at),
+                edit(|s, i| s.power = i.checked_sub(1).map(|i| PROFILES[i].to_string())),
+            );
+            let ready = !form.name.trim().is_empty();
+            let mut buttons = widget::Row::new().spacing(8).push(widget::space().width(Length::Fill));
+            if form.id != 0 {
+                buttons = buttons.push(button::destructive(T.delete).on_press(Message::DeleteScene));
+            }
+            buttons = buttons
+                .push(button::standard(T.cancel).on_press(Message::CancelScene))
+                .push(button::suggested(T.save).on_press_maybe(ready.then_some(Message::SaveScene)));
+            let name_form = form.clone();
+            return section
+                .add(
+                    widget::Column::new().spacing(4).push(text::body(T.name)).push(
+                        widget::text_input("", form.name.clone()).on_input(move |v| Message::SceneForm(Scene { name: v, ..name_form.clone() })),
+                    ),
+                )
+                .add(widget::Column::new().spacing(4).push(text::body(T.icon)).push(widget::flex_row(vec![icons.into()])))
+                .add(tri(T.dnd, form.dnd, T.on, T.off, |s, i| s.dnd = leave_on_off(i)))
+                .add(tri(T.dark, form.dark, T.on, T.off, |s, i| s.dark = leave_on_off(i)))
+                // The microphone's tile is lit when muted: here, plainly.
+                .add(tri(T.mic, form.mic_muted.map(|m| !m), T.on, T.muted, |s, i| s.mic_muted = leave_on_off(i).map(|on| !on)))
+                .add(level(T.volume, form.volume, |s, v| s.volume = v))
+                .add(level(T.brightness, form.brightness, |s, v| s.brightness = v))
+                .add(settings::item(T.power, power))
+                .add(tri(T.keep_awake, form.keep_awake, T.on, T.off, |s, i| s.keep_awake = leave_on_off(i)))
+                .add(tri(T.game_mode, form.game_mode, T.on, T.off, |s, i| s.game_mode = leave_on_off(i)))
+                .add(tri(T.airplane, form.airplane, T.on, T.off, |s, i| s.airplane = leave_on_off(i)))
+                .add(buttons)
+                .into();
+        }
+        for s in &self.prefs.scenes {
+            let icon_name = if s.icon.trim().is_empty() { SCENE_ICONS[0] } else { s.icon.trim() };
+            section = section.add(
+                button::custom(
+                    widget::Row::new()
+                        .spacing(10)
+                        .align_y(Alignment::Center)
+                        .push(icon::from_name(icon_name.to_string()).size(18))
+                        .push(text::body(s.name.as_str()).width(Length::Fill))
+                        .push(icon::from_name("edit-symbolic").size(16)),
+                )
+                .class(cosmic::theme::Button::MenuItem)
+                .padding([6, 8])
+                .width(Length::Fill)
+                .on_press(Message::EditScene(Some(s.id))),
+            );
+        }
+        section = section.add(button::standard(T.new_scene).leading_icon(icon::from_name("list-add-symbolic")).on_press(Message::EditScene(None)));
+        // Suggested ones, until one of that name is there.
+        let offered: Vec<Scene> = suggested_scenes().into_iter().filter(|s| !self.prefs.scenes.iter().any(|t| t.name == s.name)).collect();
+        if !offered.is_empty() {
+            let row = offered.into_iter().fold(widget::Row::new().spacing(6), |row, s| {
+                row.push(
+                    button::custom(
+                        widget::Row::new()
+                            .spacing(6)
+                            .align_y(Alignment::Center)
+                            .push(icon::from_name(s.icon.clone()).size(16))
+                            .push(text::caption(s.name.clone())),
+                    )
+                    .class(crate::style::tile(false))
+                    .padding([6, 10])
+                    .on_press(Message::AddScene(s)),
+                )
+            });
+            section = section.add(widget::Column::new().spacing(6).push(text::body(T.suggestions)).push(widget::flex_row(vec![row.into()])));
+        }
+        section.into()
     }
 
     /// The user's own tiles: each to change, a new one, launchers to add.
@@ -1346,6 +1502,7 @@ impl Application for Settings {
             custom_form: None,
             suggestions: Vec::new(),
             kdeconnect: false,
+            scene_form: None,
         };
         if let Some(card) = &flags.card {
             settings.open_card(card);
@@ -1499,6 +1656,33 @@ impl Application for Settings {
                 custom.push(Custom { id, name: s.name.to_string(), command: s.command.to_string(), icon: s.icon.to_string(), ..Default::default() });
                 p.tiles.push(Tile::Custom(id));
             }),
+            Message::EditScene(id) => {
+                self.scene_form = Some(id.and_then(|id| self.prefs.scenes.iter().find(|s| s.id == id).cloned()).unwrap_or_default());
+            }
+            Message::SceneForm(form) => {
+                if self.scene_form.is_some() {
+                    self.scene_form = Some(form);
+                }
+            }
+            Message::SaveScene => {
+                if let Some(form) = self.scene_form.take().filter(|f| !f.name.trim().is_empty()) {
+                    self.change(move |p| match p.scenes.iter_mut().find(|s| s.id == form.id && form.id != 0) {
+                        Some(s) => *s = form,
+                        None => add_scene(p, form),
+                    });
+                }
+            }
+            Message::DeleteScene => {
+                if let Some(form) = self.scene_form.take() {
+                    self.change(move |p| {
+                        p.scenes.retain(|s| s.id != form.id);
+                        p.tiles.retain(|t| *t != Tile::Scene(form.id));
+                        p.small.retain(|t| *t != Tile::Scene(form.id));
+                    });
+                }
+            }
+            Message::CancelScene => self.scene_form = None,
+            Message::AddScene(scene) => self.change(move |p| add_scene(p, scene)),
             Message::Sub(sub) => {
                 if self.sub != sub {
                     self.sub = sub;
@@ -1699,6 +1883,42 @@ impl Application for Settings {
 /// "Orbit settings", as the popup's row names it, without its ellipsis.
 fn window_title() -> String {
     T.orbit_settings.trim_end_matches(['…', '.']).trim_end().to_string()
+}
+
+/// A scene's choice from its dropdown: left as is, on, off.
+fn leave_on_off(i: usize) -> Option<bool> {
+    [None, Some(true), Some(false)][i.min(2)]
+}
+
+/// A new scene, with an id of its own, put on the popup. Ids come back
+/// after a delete; harmless, as a scene's tile is worked out, not kept.
+fn add_scene(p: &mut Prefs, mut scene: Scene) {
+    scene.id = p.scenes.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+    p.tiles.push(Tile::Scene(scene.id));
+    p.scenes.push(scene);
+}
+
+/// Scenes to start from: added only when picked.
+fn suggested_scenes() -> [Scene; 3] {
+    [
+        Scene {
+            name: T.meeting.into(),
+            icon: SCENE_ICONS[1].into(),
+            dnd: Some(true),
+            mic_muted: Some(false),
+            keep_awake: Some(true),
+            ..Default::default()
+        },
+        Scene {
+            name: T.night.into(),
+            icon: SCENE_ICONS[2].into(),
+            dark: Some(true),
+            brightness: Some(0.3),
+            volume: Some(0.3),
+            ..Default::default()
+        },
+        Scene { name: T.focus.into(), icon: SCENE_ICONS[4].into(), dnd: Some(true), keep_awake: Some(true), ..Default::default() },
+    ]
 }
 
 /// One of a few, from a dropdown: for more than fit side by side.

@@ -93,6 +93,8 @@ pub enum Tile {
     ColorPicker,
     /// The user's own, by its id.
     Custom(u32),
+    /// A scene of `Prefs::scenes`, by its id.
+    Scene(u32),
 }
 
 impl Tile {
@@ -167,6 +169,7 @@ impl Tile {
             Tile::Keyboard => named("input-keyboard-symbolic"),
             Tile::Touchpad => named("input-touchpad-symbolic"),
             Tile::Custom(_) => named("application-x-executable-symbolic"),
+            Tile::Scene(_) => named(crate::config::SCENE_ICONS[0]),
         }
     }
 
@@ -198,7 +201,7 @@ impl Tile {
             Tile::ColorPicker => T.color_picker,
             Tile::Displays => T.displays,
             Tile::Drives => T.drives,
-            Tile::Custom(_) => "",
+            Tile::Custom(_) | Tile::Scene(_) => "",
         }
     }
 
@@ -732,7 +735,7 @@ fn log<T>(what: &str, result: zbus::Result<T>) {
     }
 }
 
-fn profile_name(profile: &str) -> &'static str {
+pub(crate) fn profile_name(profile: &str) -> &'static str {
     match profile {
         "performance" => T.performance,
         "power-saver" => T.power_saver,
@@ -1029,6 +1032,13 @@ impl App {
                 let icon = named(if icon.trim().is_empty() { "application-x-executable-symbolic" } else { icon.trim() });
                 (icon, on, if stateful { on_off(on) } else { String::new() }, None)
             }
+            Tile::Scene(id) => {
+                let scene = self.prefs.scenes.iter().find(|s| s.id == id);
+                // Worked out each time, not kept: what it sets changes elsewhere too.
+                let on = scene.is_some_and(|s| s.matches(&self.scene_now()));
+                let icon = scene.map(|s| s.icon.trim()).filter(|i| !i.is_empty()).unwrap_or(crate::config::SCENE_ICONS[0]);
+                (named(icon), on, on_off(on), None)
+            }
             Tile::Keyboard => {
                 let name = self.layouts.get(self.layout).map_or(String::new(), |l| l.name.clone());
                 (named("input-keyboard-symbolic"), false, name, Some(Page::Keyboard))
@@ -1135,6 +1145,10 @@ impl App {
             Tile::Custom(id) => match self.prefs.custom.iter().find(|c| c.id == id) {
                 Some(c) if c.confirm => self.update(Message::Page(Page::Confirm(id))),
                 Some(_) => self.update(Message::RunCustom(id)),
+                None => Task::none(),
+            },
+            Tile::Scene(id) => match self.prefs.scenes.iter().find(|s| s.id == id).cloned() {
+                Some(scene) => self.apply_scene(scene),
                 None => Task::none(),
             },
             Tile::GameMode => {
@@ -1619,8 +1633,62 @@ impl App {
     fn tile_name(&self, tile: Tile) -> String {
         match tile {
             Tile::Custom(id) => self.prefs.custom.iter().find(|c| c.id == id).map_or(String::new(), |c| c.name.clone()),
+            Tile::Scene(id) => self.prefs.scenes.iter().find(|s| s.id == id).map_or(String::new(), |s| s.name.clone()),
             _ => tile.name().to_string(),
         }
+    }
+
+    /// What a scene can set, as it stands now; None where unknown.
+    fn scene_now(&self) -> crate::config::Scene {
+        crate::config::Scene {
+            dnd: Some(self.dnd),
+            dark: Some(self.dark),
+            volume: Some(self.audio.volume),
+            mic_muted: Some(self.audio.mic_muted),
+            brightness: self.brightness,
+            power: Some(self.profiles.active.clone()).filter(|p| !p.is_empty()),
+            game_mode: self.gamemode,
+            keep_awake: Some(self.inhibit.is_some()),
+            airplane: Some(self.airplane()),
+            ..Default::default()
+        }
+    }
+
+    /// A scene set: each thing it sets as its own tile or slider does,
+    /// and only where it isn't so already.
+    fn apply_scene(&mut self, scene: crate::config::Scene) -> app::Task<Message> {
+        let now = self.scene_now();
+        let differs = |want: Option<bool>, now: Option<bool>| want.is_some_and(|w| now != Some(w));
+        let mut tasks = Vec::new();
+        if differs(scene.dnd, now.dnd) {
+            tasks.push(self.click(Tile::Dnd));
+        }
+        if differs(scene.dark, now.dark) {
+            tasks.push(self.click(Tile::Dark));
+        }
+        if differs(scene.mic_muted, now.mic_muted) {
+            tasks.push(self.click(Tile::Mic));
+        }
+        if differs(scene.airplane, now.airplane) {
+            tasks.push(self.click(Tile::Airplane));
+        }
+        if differs(scene.keep_awake, now.keep_awake) {
+            tasks.push(self.click(Tile::KeepAwake));
+        }
+        // Ours to hold or let go: one held elsewhere isn't.
+        if self.gamemode.is_some() && differs(scene.game_mode, Some(self.gamemode_held)) {
+            tasks.push(self.click(Tile::GameMode));
+        }
+        if let Some(level) = scene.volume {
+            tasks.push(self.update(Message::Volume(level)));
+        }
+        if let (Some(level), Some(_)) = (scene.brightness, self.brightness) {
+            tasks.push(self.update(Message::SetBrightness(level)));
+        }
+        if let Some(profile) = scene.power.filter(|p| *p != self.profiles.active && self.profiles.available.contains(p)) {
+            tasks.push(self.update(Message::Profile(profile)));
+        }
+        Task::batch(tasks)
     }
 
     /// The note kept, if it changed.
@@ -1713,6 +1781,7 @@ impl App {
             // Shown with something plugged in.
             Tile::Drives => !self.drives.is_empty(),
             Tile::Custom(id) => self.prefs.custom.iter().any(|c| c.id == id),
+            Tile::Scene(id) => self.prefs.scenes.iter().any(|s| s.id == id),
             _ => true,
         }
     }

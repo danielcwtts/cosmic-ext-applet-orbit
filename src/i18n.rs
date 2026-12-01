@@ -364,6 +364,15 @@ strings!(
     muted_apps_hint,
     no_muted_apps,
     unmute,
+    scenes,
+    scenes_hint,
+    new_scene,
+    leave_as_is,
+    volume,
+    brightness,
+    icon,
+    meeting,
+    night,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
