@@ -396,6 +396,12 @@ pub struct Prefs {
     pub weather_details: Vec<Detail>,
     /// Rain about to start, hail and ice ahead, as notifications.
     pub weather_alerts: bool,
+    /// The air quality and today's pollen, on the open weather card.
+    pub weather_air: bool,
+    pub weather_pollen: bool,
+    /// Pollen at or over the level today, as a notification.
+    pub pollen_alerts: bool,
+    pub pollen_alert_level: crate::air::Level,
     /// The cards moving for a while after the popup opens: the weather's
     /// icons and backdrop, bars growing in, what marks now glowing.
     pub animate: bool,
@@ -468,6 +474,10 @@ impl Default for Prefs {
             weather_decimals: false,
             weather_details: vec![Detail::FeelsLike, Detail::Wind],
             weather_alerts: true,
+            weather_air: true,
+            weather_pollen: true,
+            pollen_alerts: false,
+            pollen_alert_level: crate::air::Level::High,
             animate: true,
             notifications_open: true,
             columns: None,

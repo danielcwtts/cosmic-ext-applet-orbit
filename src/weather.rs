@@ -24,8 +24,12 @@ pub struct Weather {
     pub fahrenheit: bool,
     /// The place's time now, to a quarter hour.
     pub at: civil::DateTime,
+    /// The place's offset from UTC, for its time to the minute.
+    pub offset: Option<jiff::tz::Offset>,
     /// The next two hours by the quarter, from this one: for the alerts.
     pub quarters: Vec<Quarter>,
+    /// Air quality and pollen, when asked for and read.
+    pub air: Option<crate::air::Air>,
 }
 
 #[derive(Debug, Clone)]
@@ -130,7 +134,7 @@ impl Condition {
 }
 
 /// A small JSON document over HTTPS, through the host's curl.
-async fn fetch(url: &str) -> Option<Value> {
+pub(crate) async fn fetch(url: &str) -> Option<Value> {
     let out = crate::host::command("curl")
         .args(["-sf", "--globoff", "--proto", "=https", "--max-time", "10", "--max-filesize", "1000000"])
         .arg(url)
@@ -197,14 +201,15 @@ pub async fn search(query: String, language: String) -> Vec<Place> {
         .unwrap_or_default()
 }
 
-/// The weather at `place`, or, without one, at the time zone's city.
-pub async fn read(place: Option<Place>, language: String, fahrenheit: bool) -> Option<Weather> {
+/// The weather at `place`, or, without one, at the time zone's city;
+/// with `air`, its air quality and pollen too.
+pub async fn read(place: Option<Place>, language: String, fahrenheit: bool, air: bool) -> Option<Weather> {
     let place = match place {
         Some(place) => place,
         None => search(time_zone_city()?, language).await.into_iter().next()?,
     };
     let units = if fahrenheit { "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch" } else { "" };
-    let data = fetch(&format!(
+    let url = format!(
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}\
          &current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m,uv_index\
          &hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,is_day,relative_humidity_2m,uv_index\
@@ -212,9 +217,21 @@ pub async fn read(place: Option<Place>, language: String, fahrenheit: bool) -> O
          wind_speed_10m_max,uv_index_max,sunrise,sunset&minutely_15=precipitation,weather_code,temperature_2m&forecast_minutely_15=8\
          &timezone=auto&forecast_days=8&forecast_hours=48{units}",
         place.latitude, place.longitude,
-    ))
-    .await?;
-    parse(&data, &place.name, fahrenheit)
+    );
+    let air = async { if air { crate::air::read(&place).await } else { None } };
+    let (data, air) = futures::join!(fetch(&url), air);
+    Some(Weather { air, ..parse(&data?, &place.name, fahrenheit)? })
+}
+
+/// Today's sunrise or sunset within two hours of `at`: whether it's the
+/// sunrise, and the minutes left.
+pub fn countdown(at: civil::DateTime, days: &[Day]) -> Option<(bool, u32)> {
+    days.iter()
+        .flat_map(|d| [d.sunrise.map(|t| (true, t)), d.sunset.map(|t| (false, t))])
+        .flatten()
+        .filter(|&(_, t)| t > at && t.date() == at.date())
+        .map(|(rising, t)| (rising, (at.duration_until(t).as_secs() as u64).div_ceil(60) as u32))
+        .find(|&(_, minutes)| minutes <= 120)
 }
 
 fn parse(data: &Value, place: &str, fahrenheit: bool) -> Option<Weather> {
@@ -307,7 +324,9 @@ fn parse(data: &Value, place: &str, fahrenheit: bool) -> Option<Weather> {
         hours,
         fahrenheit,
         at,
+        offset: data["utc_offset_seconds"].as_i64().and_then(|s| jiff::tz::Offset::from_seconds(s as i32).ok()),
         quarters,
+        air: None,
     })
 }
 
@@ -339,5 +358,29 @@ mod tests {
         assert_eq!(w.at, civil::date(2026, 10, 30).at(22, 15, 0, 0));
         assert_eq!(Condition::from_code(95), Condition::Storm);
         assert_eq!(encoded("São Paulo"), "S%C3%A3o%20Paulo");
+    }
+
+    #[test]
+    fn sun_countdown_within_two_hours() {
+        let day = |h: i8, m: i8| civil::date(2026, 12, 1).at(h, m, 0, 0);
+        let today = Day {
+            date: civil::date(2026, 12, 1),
+            condition: Condition::Clear,
+            high: 5.0,
+            low: 0.0,
+            chance: 0,
+            precipitation: 0.0,
+            wind: 0.0,
+            uv: 0.0,
+            sunrise: Some(day(7, 10)),
+            sunset: Some(day(16, 0)),
+        };
+        let days = [today];
+        assert_eq!(countdown(day(14, 40), &days), Some((false, 80)));
+        assert_eq!(countdown(day(5, 10), &days), Some((true, 120)));
+        assert_eq!(countdown(day(13, 59), &days), None, "two hours and a minute");
+        assert_eq!(countdown(day(12, 0), &days), None);
+        assert_eq!(countdown(day(16, 0), &days), None, "set already");
+        assert_eq!(countdown(day(15, 59).saturating_add(jiff::Span::new().seconds(30)), &days), Some((false, 1)));
     }
 }

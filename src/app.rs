@@ -489,6 +489,8 @@ pub struct App {
     weather_asked: u64,
     /// The weather alerts given whose spell goes on.
     weather_alerted: Vec<weather_alerts::Kind>,
+    /// The pollen told of, and on which of the place's days.
+    pollen_alerted: Vec<(crate::air::Pollen, civil::Date)>,
     /// When the forecast last came into view, for its bars to grow in.
     weather_shown: Instant,
     /// The card last opened or closed, and when: it folds over a moment.
@@ -1914,6 +1916,12 @@ impl App {
         self.prefs.sections.contains(&Section::Weather) || self.prefs.weather_panel
     }
 
+    /// The air quality read with the weather: for its card, or the pollen alerts.
+    fn air_wanted(&self) -> bool {
+        let p = &self.prefs;
+        p.pollen_alerts || (p.sections.contains(&Section::Weather) && (p.weather_air || p.weather_pollen))
+    }
+
     /// The AI assistants' limits read again, unless a read runs.
     fn read_usage(&mut self) -> app::Task<Message> {
         if self.usage_reading {
@@ -2634,6 +2642,7 @@ impl cosmic::Application for App {
             weather_read: None,
             weather_asked: 0,
             weather_alerted: Vec::new(),
+            pollen_alerted: Vec::new(),
             weather_shown: Instant::now(),
             toggled: None,
             spun: None,
@@ -2901,6 +2910,7 @@ impl cosmic::Application for App {
                 });
                 fresh.recent_ssh = std::mem::take(&mut self.prefs.recent_ssh);
                 let wanted = self.weather_wanted();
+                let air_was = self.air_wanted();
                 let usage_was = self.usage_wanted();
                 let meeting_was = self.meeting_wanted();
                 let old = std::mem::replace(&mut self.prefs, fresh);
@@ -2923,6 +2933,8 @@ impl cosmic::Application for App {
                     self.weather = None;
                     tasks.push(self.update(Message::CheckWeather));
                 } else if !wanted && self.weather_wanted() && self.weather.is_none() {
+                    tasks.push(self.update(Message::CheckWeather));
+                } else if !air_was && self.air_wanted() && self.weather_wanted() {
                     tasks.push(self.update(Message::CheckWeather));
                 }
                 if !usage_was && self.usage_wanted() {
@@ -3569,7 +3581,8 @@ impl cosmic::Application for App {
                 self.weather_asked += 1;
                 let asked = self.weather_asked;
                 let (place, language, fahrenheit) = (self.prefs.weather_place.clone(), i18n::language(), i18n::fahrenheit());
-                return run(async move { Message::Weather(asked, weather::read(place, language, fahrenheit).await) });
+                let air = self.air_wanted();
+                return run(async move { Message::Weather(asked, weather::read(place, language, fahrenheit, air).await) });
             }
             Message::Weather(asked, weather) => {
                 // Only the latest answer (an older one may be another place's);
@@ -3584,14 +3597,18 @@ impl cosmic::Application for App {
                     }
                     self.weather = weather;
                     // Not in a preview: its place isn't where the user is.
-                    if let Some(w) = self.weather.as_ref().filter(|_| self.prefs.weather_alerts && !private()) {
+                    if let Some(w) = self.weather.as_ref().filter(|_| !private()) {
                         // Do not disturb is the notification server's, as for the timers.
-                        let alerts = weather_alerts::new(w, &mut self.weather_alerted);
+                        let mut alerts = Vec::new();
+                        if self.prefs.weather_alerts {
+                            alerts.extend(weather_alerts::new(w, &mut self.weather_alerted).iter().map(|a| a.text()));
+                        }
+                        if let Some(air) = w.air.as_ref().filter(|_| self.prefs.pollen_alerts) {
+                            alerts.extend(crate::air::alerts(air, self.prefs.pollen_alert_level, &mut self.pollen_alerted));
+                        }
                         // A click on one shows the forecast.
-                        let notes = alerts
-                            .into_iter()
-                            .map(|a| a.text())
-                            .map(|(s, b)| notify_with(s, b, vec![("default", String::new())], Followup::Weather));
+                        let notes =
+                            alerts.into_iter().map(|(s, b)| notify_with(s, b, vec![("default", String::new())], Followup::Weather));
                         return Task::batch(notes);
                     }
                 }

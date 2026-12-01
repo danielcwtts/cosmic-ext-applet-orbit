@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 mod agent;
+mod air;
 mod app;
 mod audio;
 mod autoscene;
