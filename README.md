@@ -155,26 +155,26 @@ VPN and Wi-Fi passwords work without COSMIC Settings open. Orbit finds them in
 your keyring or asks you.
 
 <details>
-<summary><b>Showing Claude Code usage</b></summary>
+<summary><b>Showing Antigravity usage</b></summary>
 
-Orbit reads Codex limits by itself. For Claude Code, the **AI usage** page
-of Orbit's settings sets it up with a click (keeping a status line you
-have), or add this to `~/.claude/settings.json` yourself:
+Orbit finds Claude Code and Codex limits by itself. For Antigravity, the **AI
+usage** page of Orbit's settings sets it up with a click (keeping a status line
+you have), or add this to `~/.gemini/antigravity-cli/settings.json` yourself:
 
 ```json
 "statusLine": {
   "type": "command",
-  "command": "umask 077; tee ~/.claude/orbit-status.json >/dev/null"
+  "command": "umask 077; tee ~/.gemini/antigravity-cli/orbit-status.json >/dev/null"
 }
 ```
 
 If you already have a status line, put the `tee` in front of it:
 
 ```sh
-umask 077; tee ~/.claude/orbit-status.json | your-status-line-command
+umask 077; tee ~/.gemini/antigravity-cli/orbit-status.json | your-status-line-command
 ```
 
-The numbers update each time Claude Code answers.
+The numbers update while `agy` is open.
 
 </details>
 
@@ -220,10 +220,11 @@ df -P / | awk 'NR==2 { printf "{\"title\":\"Disk\",\"icon\":\"drive-harddisk-sym
 
 ## Privacy
 
-Only the weather goes online. [Open-Meteo](https://open-meteo.com) gets the
-places you picked, for their forecast and air quality, with no account. Your
-notifications, note, alarms and own tiles stay on your computer, readable only
-by you.
+Only the weather and Claude Code usage go online.
+[Open-Meteo](https://open-meteo.com) gets the places you picked, for their
+forecast and air quality, with no account. Anthropic gets your Claude Code
+sign-in and sends back your usage. Your notifications, note, alarms and own
+tiles stay on your computer, readable only by you.
 
 ## Troubleshooting
 

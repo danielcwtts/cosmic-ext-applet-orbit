@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The AI coding assistants' usage limits, as CodexBar shows them: Claude
-//! Code's and Codex's session and weekly windows. Read only from what the
-//! tools themselves write on this computer: no sign-in of theirs is read,
-//! nothing is asked of their makers' servers.
+//! Code's, Codex's and Antigravity's session and weekly windows.
 //!
+//! - Claude Code's are asked of Anthropic, as its own usage page does, with
+//!   the sign-in it saved (`~/.claude/.credentials.json`). Nothing else
+//!   would be current: the VS Code extension and the desktop app keep them
+//!   to themselves. The token is never renewed here (that would sign
+//!   Claude Code out), only read, and goes from the file to curl on the
+//!   host without passing through Orbit or any command line.
+//! - Offline, or with the token run out, the newer of two copies on this
+//!   computer stands in: the status line's (below) and Claude Code's cache
+//!   (`cachedUsageUtilization` in `~/.claude.json`), saved now and then.
 //! - Codex writes its limits into its session logs as it works.
-//! - Claude Code hands them to its status line command; one line in its
-//!   settings keeps a copy for Orbit (see the README):
-//!   `tee ~/.claude/orbit-status.json | <the status line as it was>`.
+//! - Claude Code's and Antigravity's CLI (`agy`) hand them to their status
+//!   line command; one line in their settings keeps a copy for Orbit (see
+//!   the README): `tee ~/.claude/orbit-status.json | <the status line as it
+//!   was>`. Only their terminal interfaces run a status line, though.
 
 use std::process::Stdio;
 
@@ -16,21 +24,57 @@ use jiff::Timestamp;
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 
-pub const CLAUDE_COMMAND: &str = "umask 077; tee ~/.claude/orbit-status.json >/dev/null";
+/// An assistant whose limits come through its status line command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Claude,
+    Antigravity,
+}
 
-pub const CLAUDE_SNIPPET: &str = r#""statusLine": {
-  "type": "command",
-  "command": "umask 077; tee ~/.claude/orbit-status.json >/dev/null"
-}"#;
+impl Tool {
+    /// Its settings folder, from the home folder.
+    fn dir(self) -> &'static str {
+        match self {
+            Tool::Claude => ".claude",
+            Tool::Antigravity => ".gemini/antigravity-cli",
+        }
+    }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Status {
-    pub claude: ClaudeStatus,
-    pub codex: CodexStatus,
+    /// The status line command that keeps Orbit's copy.
+    pub fn command(self) -> &'static str {
+        match self {
+            Tool::Claude => "umask 077; tee ~/.claude/orbit-status.json >/dev/null",
+            Tool::Antigravity => "umask 077; tee ~/.gemini/antigravity-cli/orbit-status.json >/dev/null",
+        }
+    }
+
+    /// What to add to its settings by hand.
+    pub fn snippet(self) -> String {
+        format!("\"statusLine\": {{\n  \"type\": \"command\",\n  \"command\": \"{}\"\n}}", self.command())
+    }
+
+    fn settings_path(self) -> String {
+        format!("~/{}/settings.json", self.dir())
+    }
+
+    async fn read(self) -> Option<Provider> {
+        match self {
+            Tool::Claude => claude().await,
+            Tool::Antigravity => antigravity().await,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum ClaudeStatus {
+pub struct Status {
+    pub claude: LineStatus,
+    pub antigravity: LineStatus,
+    pub codex: CodexStatus,
+}
+
+/// Where an assistant read through its status line stands.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LineStatus {
     Active(Provider),
     Configured,
     NeedsSetup { has_existing_status_line: bool },
@@ -51,6 +95,8 @@ pub enum Window {
     Weekly,
     /// A weekly allowance for one model ("Opus").
     Model(String),
+    /// A few hours' allowance for one model (Antigravity's for Claude).
+    ModelSession(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -84,38 +130,38 @@ async fn home(script: &str, arg: &str) -> Option<String> {
 
 /// Every assistant that has told its limits, with them.
 pub async fn read() -> Vec<Provider> {
-    let (claude, codex) = tokio::join!(claude(), codex());
-    claude.into_iter().chain(codex).filter(|p| !p.limits.is_empty()).collect()
+    let (claude, codex, antigravity) = tokio::join!(claude(), codex(), antigravity());
+    claude.into_iter().chain(codex).chain(antigravity).filter(|p| !p.limits.is_empty()).collect()
 }
 
-/// Inspects Claude Code and Codex state on the host.
+/// Inspects Claude Code, Antigravity and Codex state on the host.
 pub async fn probe() -> Status {
-    let (claude, codex) = tokio::join!(probe_claude(), probe_codex());
-    Status { claude, codex }
+    let (claude, antigravity, codex) = tokio::join!(probe_line(Tool::Claude), probe_line(Tool::Antigravity), probe_codex());
+    Status { claude, antigravity, codex }
 }
 
-async fn probe_claude() -> ClaudeStatus {
-    if let Some(p) = claude().await
+async fn probe_line(tool: Tool) -> LineStatus {
+    if let Some(p) = tool.read().await
         && !p.limits.is_empty()
     {
-        return ClaudeStatus::Active(p);
+        return LineStatus::Active(p);
     }
-    let script = r#"if [ -f "$HOME/.claude/settings.json" ]; then printf 'FILE\n'; cat "$HOME/.claude/settings.json"; elif [ -d "$HOME/.claude" ]; then printf 'DIR\n'; fi"#;
-    match home(script, "").await {
-        Some(out) if out.starts_with("FILE\n") => claude_settings_state(&out["FILE\n".len()..]),
-        Some(out) if out.starts_with("DIR") => ClaudeStatus::NeedsSetup { has_existing_status_line: false },
-        _ => ClaudeStatus::NotFound,
+    let script = r#"if [ -f "$HOME/$1/settings.json" ]; then printf 'FILE\n'; cat "$HOME/$1/settings.json"; elif [ -d "$HOME/$1" ]; then printf 'DIR\n'; fi"#;
+    match home(script, tool.dir()).await {
+        Some(out) if out.starts_with("FILE\n") => settings_state(&out["FILE\n".len()..]),
+        Some(out) if out.starts_with("DIR") => LineStatus::NeedsSetup { has_existing_status_line: false },
+        _ => LineStatus::NotFound,
     }
 }
 
-fn claude_settings_state(raw: &str) -> ClaudeStatus {
+fn settings_state(raw: &str) -> LineStatus {
     let Ok(val) = serde_json::from_str::<Value>(raw) else {
-        return ClaudeStatus::NeedsSetup { has_existing_status_line: false };
+        return LineStatus::NeedsSetup { has_existing_status_line: false };
     };
     match val["statusLine"]["command"].as_str() {
-        Some(cmd) if cmd.contains("orbit-status.json") => ClaudeStatus::Configured,
-        Some(cmd) if !cmd.trim().is_empty() => ClaudeStatus::NeedsSetup { has_existing_status_line: true },
-        _ => ClaudeStatus::NeedsSetup { has_existing_status_line: false },
+        Some(cmd) if cmd.contains("orbit-status.json") => LineStatus::Configured,
+        Some(cmd) if !cmd.trim().is_empty() => LineStatus::NeedsSetup { has_existing_status_line: true },
+        _ => LineStatus::NeedsSetup { has_existing_status_line: false },
     }
 }
 
@@ -132,58 +178,59 @@ async fn probe_codex() -> CodexStatus {
     }
 }
 
-/// Safely adds or wraps Orbit's status line copy command in `~/.claude/settings.json`.
-pub async fn setup_claude() -> Result<(), String> {
+/// Safely adds or wraps Orbit's status line copy command in the tool's
+/// `settings.json`.
+pub async fn setup(tool: Tool) -> Result<(), String> {
     // Told apart: no file yet, and a file that couldn't be read (no right to,
     // or too slow), which must never be taken for none and written over.
-    let read = r#"f="$HOME/.claude/settings.json"; if [ -e "$f" ]; then printf 'FILE\n'; cat "$f"; else printf 'NONE\n'; fi"#;
-    let out = home(read, "").await.ok_or("~/.claude/settings.json could not be read; add the snippet manually.")?;
+    let unread = || format!("{} could not be read; add the snippet manually.", tool.settings_path());
+    let read = r#"f="$HOME/$1/settings.json"; if [ -e "$f" ]; then printf 'FILE\n'; cat "$f"; else printf 'NONE\n'; fi"#;
+    let out = home(read, tool.dir()).await.ok_or_else(unread)?;
     let existing = match out.split_once('\n') {
         Some(("FILE", rest)) => Some(rest),
         Some(("NONE", _)) | None if out.trim() == "NONE" => None,
-        _ => return Err("~/.claude/settings.json could not be read; add the snippet manually.".into()),
+        _ => return Err(unread()),
     };
-    let patched = patch_claude_settings(existing)?;
-    write_claude_settings(&patched).await
+    let patched = patch_settings(tool, existing)?;
+    write_settings(tool, &patched).await
 }
 
-fn patch_claude_settings(existing: Option<&str>) -> Result<String, String> {
+fn patch_settings(tool: Tool, existing: Option<&str>) -> Result<String, String> {
+    let path = tool.settings_path();
     let mut root = match existing.map(str::trim).filter(|s| !s.is_empty()) {
         None => serde_json::json!({}),
-        Some(s) => serde_json::from_str::<Value>(s)
-            .map_err(|err| format!("~/.claude/settings.json is not valid JSON ({err}); add the snippet manually."))?,
+        Some(s) => serde_json::from_str::<Value>(s).map_err(|err| format!("{path} is not valid JSON ({err}); add the snippet manually."))?,
     };
-    let obj = root
-        .as_object_mut()
-        .ok_or_else(|| "~/.claude/settings.json is not a JSON object; add the snippet manually.".to_string())?;
+    let obj = root.as_object_mut().ok_or_else(|| format!("{path} is not a JSON object; add the snippet manually."))?;
     match obj.get_mut("statusLine") {
         None | Some(Value::Null) => {
             obj.insert(
                 "statusLine".into(),
-                serde_json::json!({ "type": "command", "command": CLAUDE_COMMAND }),
+                serde_json::json!({ "type": "command", "command": tool.command() }),
             );
         }
         Some(Value::Object(sl)) => {
             if let Some(kind) = sl.get("type").and_then(Value::as_str)
                 && kind != "command"
             {
-                return Err(format!("Unsupported statusLine type \"{kind}\" in ~/.claude/settings.json; add the snippet manually."));
+                return Err(format!("Unsupported statusLine type \"{kind}\" in {path}; add the snippet manually."));
             }
             let cmd = sl.get("command").and_then(Value::as_str).unwrap_or("").trim().to_string();
             if !cmd.contains("orbit-status.json") {
+                let tee = tool.command().trim_end_matches(" >/dev/null");
                 let next_cmd = if cmd.is_empty() {
-                    CLAUDE_COMMAND.to_string()
+                    tool.command().to_string()
                 } else if !cmd.contains([';', '&', '|', '\n']) {
-                    format!("umask 077; tee ~/.claude/orbit-status.json | {cmd}")
+                    format!("{tee} | {cmd}")
                 } else {
-                    format!("umask 077; tee ~/.claude/orbit-status.json | ( {cmd} )")
+                    format!("{tee} | ( {cmd} )")
                 };
                 sl.insert("type".into(), Value::String("command".into()));
                 sl.insert("command".into(), Value::String(next_cmd));
             }
         }
         Some(_) => {
-            return Err("Unexpected statusLine format in ~/.claude/settings.json; add the snippet manually.".to_string());
+            return Err(format!("Unexpected statusLine format in {path}; add the snippet manually."));
         }
     }
     let mut out = serde_json::to_string_pretty(&root).map_err(|err| err.to_string())?;
@@ -191,12 +238,13 @@ fn patch_claude_settings(existing: Option<&str>) -> Result<String, String> {
     Ok(out)
 }
 
-async fn write_claude_settings(content: &str) -> Result<(), String> {
+async fn write_settings(tool: Tool, content: &str) -> Result<(), String> {
+    let path = tool.settings_path();
     // Into the file a link points to (dotfiles), not over the link; next to
     // it first, then moved in whole.
-    let script = r#"mkdir -p "$HOME/.claude" && f=$(readlink -f "$HOME/.claude/settings.json") && tmp=$(mktemp "$f.orbit.XXXXXX") && { cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; exit 1; }; }"#;
+    let script = r#"mkdir -p "$HOME/$1" && f=$(readlink -f "$HOME/$1/settings.json") && tmp=$(mktemp "$f.orbit.XXXXXX") && { cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; exit 1; }; }"#;
     let mut child = crate::host::command("sh")
-        .args(["-c", script])
+        .args(["-c", script, "sh", tool.dir()])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -211,10 +259,10 @@ async fn write_claude_settings(content: &str) -> Result<(), String> {
         Ok(Ok(out)) if out.status.success() => Ok(()),
         Ok(Ok(out)) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            Err(if err.is_empty() { "Failed to write ~/.claude/settings.json".into() } else { err })
+            Err(if err.is_empty() { format!("Failed to write {path}") } else { err })
         }
         Ok(Err(err)) => Err(format!("sh: {err}")),
-        Err(_) => Err("Timed out writing ~/.claude/settings.json".into()),
+        Err(_) => Err(format!("Timed out writing {path}")),
     }
 }
 
@@ -232,15 +280,52 @@ fn title(word: &str) -> String {
 
 // ---------------------------------------------------------------- Claude
 
+/// Claude Code's usage page's request, with its saved sign-in; nothing
+/// without one. The token goes to curl on its standard input.
+const CLAUDE_USAGE: &str = r#"f="$HOME/.claude/.credentials.json"
+[ -f "$f" ] || exit 0
+token=$(sed -n 's/.*"accessToken"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -n 1)
+[ -n "$token" ] || exit 0
+printf 'Authorization: Bearer %s\n' "$token" | curl -sf --proto =https --max-time 10 --max-filesize 1000000 \
+    -H @- -H 'anthropic-beta: oauth-2025-04-20' https://api.anthropic.com/api/oauth/usage"#;
+
+/// Anthropic's answer; or else the newer of the status line's copy and
+/// Claude Code's own cache.
 async fn claude() -> Option<Provider> {
-    let status = home(r#"test -f "$HOME/$1" && head -c 65536 "$HOME/$1""#, ".claude/orbit-status.json").await?;
-    let status: Value = serde_json::from_str(&status).ok()?;
-    Some(Provider { name: "Claude", limits: claude_limits(&status["rate_limits"]) })
+    let (server, line, cache) = tokio::join!(
+        crate::host::output("sh", &["-c", CLAUDE_USAGE], 15),
+        // Its time (Unix seconds), then the copy.
+        home(r#"f="$HOME/.claude/orbit-status.json"; test -f "$f" && { stat -c %Y "$f" 2>/dev/null || echo 0; } && head -c 65536 "$f""#, ""),
+        home(r#"test -f "$HOME/.claude.json" && head -c 16777216 "$HOME/.claude.json""#, ""),
+    );
+    let line = line.and_then(|out| {
+        let (at, json) = out.split_once('\n')?;
+        Some((at.trim().parse::<i64>().ok()?, serde_json::from_str::<Value>(json).ok()?))
+    });
+    let cache = cache.and_then(|raw| serde_json::from_str::<Value>(&raw).ok()).map(|mut v| v["cachedUsageUtilization"].take());
+    // The same as the cache's "utilization".
+    let server = server.ok().and_then(|out| serde_json::from_str::<Value>(&out).ok()).map(|v| claude_limits(&v));
+    match server {
+        Some(limits) if !limits.is_empty() => Some(Provider { name: "Claude", limits }),
+        _ => claude_newest(line, cache),
+    }
+}
+
+/// From the status line's copy (with its time in Unix seconds) and the
+/// cache: {"fetchedAtMs", "utilization": (as the status line's
+/// `rate_limits`)}, whichever was written last.
+fn claude_newest(line: Option<(i64, Value)>, cache: Option<Value>) -> Option<Provider> {
+    let line = line.map(|(at, v)| (at.saturating_mul(1000), claude_limits(&v["rate_limits"])));
+    let cache = cache.map(|c| (c["fetchedAtMs"].as_i64().unwrap_or(0), claude_limits(&c["utilization"])));
+    let (_, limits) = [line, cache].into_iter().flatten().filter(|(_, l)| !l.is_empty()).max_by_key(|(at, _)| *at)?;
+    Some(Provider { name: "Claude", limits })
 }
 
 /// The status line's `rate_limits`: {"five_hour", "seven_day", (a model's
 /// own week) "seven_day_opus"…: {"used_percentage", "resets_at" (Unix
-/// seconds)}}; a window is left out until used.
+/// seconds)}}; a window is left out until used. The cache has the same
+/// keys, with "utilization" and "resets_at" as RFC 3339, and more that
+/// aren't models ("seven_day_oauth_apps").
 fn claude_limits(limits: &Value) -> Vec<Limit> {
     let mut found: Vec<Limit> = limits
         .as_object()
@@ -250,18 +335,57 @@ fn claude_limits(limits: &Value) -> Vec<Limit> {
             let window = match key.as_str() {
                 "five_hour" => Window::Session,
                 "seven_day" => Window::Weekly,
-                other => Window::Model(title(other.strip_prefix("seven_day_")?)),
+                other => match other.strip_prefix("seven_day_")? {
+                    model @ ("opus" | "sonnet" | "haiku" | "fable") => Window::Model(title(model)),
+                    _ => return None,
+                },
             };
-            let resets = w["resets_at"].as_i64().and_then(|s| Timestamp::from_second(s).ok());
-            Some(limit(window, w["used_percentage"].as_f64()?, resets))
+            let resets = match &w["resets_at"] {
+                Value::String(at) => at.parse::<Timestamp>().ok(),
+                at => at.as_i64().and_then(|s| Timestamp::from_second(s).ok()),
+            };
+            let percent = w["used_percentage"].as_f64().or_else(|| w["utilization"].as_f64())?;
+            Some(limit(window, percent, resets))
         })
         .collect();
     found.sort_by_key(|l| match l.window {
         Window::Session => 0,
         Window::Weekly => 1,
-        Window::Model(_) => 2,
+        Window::Model(_) | Window::ModelSession(_) => 2,
     });
     found
+}
+
+// ---------------------------------------------------------------- Antigravity
+
+async fn antigravity() -> Option<Provider> {
+    let status = home(r#"test -f "$HOME/$1" && head -c 65536 "$HOME/$1""#, ".gemini/antigravity-cli/orbit-status.json").await?;
+    let status: Value = serde_json::from_str(&status).ok()?;
+    Some(Provider { name: "Antigravity", limits: antigravity_limits(&status["quota"]) })
+}
+
+/// The status line's `quota`: {"gemini-5h", "gemini-weekly", and for the
+/// Claude models it also runs "3p-5h", "3p-weekly": {"remaining_fraction"
+/// (0..1), "reset_time" (RFC 3339; the epoch until used)}}.
+fn antigravity_limits(quota: &Value) -> Vec<Limit> {
+    [
+        ("gemini-5h", Window::Session),
+        ("gemini-weekly", Window::Weekly),
+        ("3p-5h", Window::ModelSession("Claude".into())),
+        ("3p-weekly", Window::Model("Claude".into())),
+    ]
+    .into_iter()
+    .filter_map(|(key, window)| {
+        let w = &quota[key];
+        let left = w["remaining_fraction"].as_f64()?;
+        let resets = w["reset_time"].as_str().and_then(|t| t.parse::<Timestamp>().ok()).filter(|t| t.as_second() > 0);
+        // The Claude models' windows only once used.
+        if key.starts_with("3p") && resets.is_none() && left >= 1.0 {
+            return None;
+        }
+        Some(limit(window, (1.0 - left) * 100.0, resets))
+    })
+    .collect()
 }
 
 // ---------------------------------------------------------------- Codex
@@ -334,14 +458,15 @@ mod tests {
     }
 
     #[test]
-    fn patches_claude_settings() {
+    fn patches_settings() {
+        let patch_claude_settings = |existing| patch_settings(Tool::Claude, existing);
         let fresh: Value = serde_json::from_str(&patch_claude_settings(None).unwrap()).unwrap();
         assert_eq!(fresh["statusLine"]["type"], "command");
-        assert_eq!(fresh["statusLine"]["command"], CLAUDE_COMMAND);
+        assert_eq!(fresh["statusLine"]["command"], Tool::Claude.command());
 
         let without: Value = serde_json::from_str(&patch_claude_settings(Some(r#"{"theme":"dark"}"#)).unwrap()).unwrap();
         assert_eq!(without["theme"], "dark");
-        assert_eq!(without["statusLine"]["command"], CLAUDE_COMMAND);
+        assert_eq!(without["statusLine"]["command"], Tool::Claude.command());
 
         let simple: Value = serde_json::from_str(
             &patch_claude_settings(Some(r#"{"statusLine":{"type":"command","command":"my-status","padding":0}}"#)).unwrap(),
@@ -365,25 +490,75 @@ mod tests {
 
         assert!(patch_claude_settings(Some("{bad json")).is_err());
         assert!(patch_claude_settings(Some(r#"{"statusLine":{"type":"script","command":"x"}}"#)).is_err());
+
+        let agy: Value = serde_json::from_str(
+            &patch_settings(Tool::Antigravity, Some(r#"{"model":"x","statusLine":{"type":"command","command":"my-status"}}"#)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(agy["model"], "x");
+        assert_eq!(agy["statusLine"]["command"], "umask 077; tee ~/.gemini/antigravity-cli/orbit-status.json | my-status");
+        assert!(Tool::Antigravity.snippet().contains(Tool::Antigravity.command()));
     }
 
     #[test]
-    fn classifies_claude_settings_state() {
+    fn reads_claude_cache() {
+        let cache: Value = serde_json::from_str(
+            r#"{"fetchedAtMs":2000000,"utilization":{
+                "five_hour":{"utilization":58,"resets_at":"2099-01-01T00:00:00.243275+00:00"},
+                "seven_day":{"utilization":32,"resets_at":"2099-01-03T22:00:00+00:00"},
+                "seven_day_opus":null,"seven_day_oauth_apps":{"utilization":5,"resets_at":null},"extra_usage":{"utilization":null}}}"#,
+        )
+        .unwrap();
+        let from_cache = claude_newest(None, Some(cache.clone())).unwrap();
+        assert_eq!(from_cache.limits.iter().map(|l| (l.window.clone(), l.percent)).collect::<Vec<_>>(), [(Window::Session, 58.0), (Window::Weekly, 32.0)]);
+        assert_eq!(from_cache.limits[0].resets, Some("2099-01-01T00:00:00.243275Z".parse().unwrap()));
+
+        let line: Value = serde_json::from_str(r#"{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":4102444800}}}"#).unwrap();
+        // The status line's copy, written after the cache: it wins.
+        assert_eq!(claude_newest(Some((2001, line.clone())), Some(cache.clone())).unwrap().limits[0].percent, 10.0);
+        // Written before: the cache wins.
+        assert_eq!(claude_newest(Some((1999, line)), Some(cache)).unwrap().limits[0].percent, 58.0);
+        assert!(claude_newest(None, Some(Value::Null)).is_none());
+    }
+
+    #[test]
+    fn reads_antigravity() {
+        let status: Value = serde_json::from_str(
+            r#"{"quota":{
+                "3p-5h":{"remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z","reset_in_seconds":0},
+                "3p-weekly":{"remaining_fraction":0.75,"reset_time":"2099-01-03T07:02:11Z","reset_in_seconds":100},
+                "gemini-5h":{"remaining_fraction":0.8977943,"reset_time":"2099-01-01T07:28:29Z","reset_in_seconds":4641},
+                "gemini-weekly":{"remaining_fraction":0.05,"reset_time":"2099-01-03T07:02:11Z","reset_in_seconds":175863}}}"#,
+        )
+        .unwrap();
+        let limits = antigravity_limits(&status["quota"]);
         assert_eq!(
-            claude_settings_state(r#"{"statusLine":{"type":"command","command":"umask 077; tee ~/.claude/orbit-status.json >/dev/null"}}"#),
-            ClaudeStatus::Configured
+            limits.iter().map(|l| l.window.clone()).collect::<Vec<_>>(),
+            [Window::Session, Window::Weekly, Window::Model("Claude".into())]
+        );
+        assert_eq!(limits[0].percent.round(), 10.0);
+        assert!(limits[1].severe && !limits[0].severe);
+        assert_eq!(limits[2].percent, 25.0);
+        assert!(antigravity_limits(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn classifies_settings_state() {
+        assert_eq!(
+            settings_state(r#"{"statusLine":{"type":"command","command":"umask 077; tee ~/.claude/orbit-status.json >/dev/null"}}"#),
+            LineStatus::Configured
         );
         assert_eq!(
-            claude_settings_state(r#"{"statusLine":{"type":"command","command":"my-status"}}"#),
-            ClaudeStatus::NeedsSetup { has_existing_status_line: true }
+            settings_state(r#"{"statusLine":{"type":"command","command":"my-status"}}"#),
+            LineStatus::NeedsSetup { has_existing_status_line: true }
         );
         assert_eq!(
-            claude_settings_state(r#"{"theme":"dark"}"#),
-            ClaudeStatus::NeedsSetup { has_existing_status_line: false }
+            settings_state(r#"{"theme":"dark"}"#),
+            LineStatus::NeedsSetup { has_existing_status_line: false }
         );
         assert_eq!(
-            claude_settings_state("{bad json"),
-            ClaudeStatus::NeedsSetup { has_existing_status_line: false }
+            settings_state("{bad json"),
+            LineStatus::NeedsSetup { has_existing_status_line: false }
         );
     }
 }

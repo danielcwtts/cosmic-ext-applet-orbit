@@ -4758,6 +4758,7 @@ pub(crate) fn window_name(window: &usage::Window) -> String {
         usage::Window::Session => T.session_window.to_string(),
         usage::Window::Weekly => T.weekly.to_string(),
         usage::Window::Model(model) => format!("{} · {model}", T.weekly),
+        usage::Window::ModelSession(model) => format!("{} · {model}", T.session_window),
     }
 }
 

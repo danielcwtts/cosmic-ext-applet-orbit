@@ -30,7 +30,7 @@ Rust 1.93 or newer is needed, as libcosmic asks.
 | `src/system.rs` | processor, memory and network use |
 | `src/ddc.rs` | external monitors' brightness over DDC/CI |
 | `src/displays.rs` | displays through cosmic-randr |
-| `src/usage.rs` | the AI coding assistants' usage limits (Claude Code, Codex) |
+| `src/usage.rs` | the AI coding assistants' usage limits (Claude Code, Codex, Antigravity) |
 | `src/dev.rs` | SSH hosts, listening ports, the busiest processes, libvirt's machines |
 | `src/services.rs` | systemd's services through systemctl, and their journal |
 | `src/docker.rs` | Docker's Compose stacks and containers, their logs and shells |

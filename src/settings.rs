@@ -19,7 +19,7 @@ use crate::{
     config::{Custom, SCENE_ICONS, Scene, ScriptCard, Trigger},
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
-    usage::{self, ClaudeStatus, CodexStatus},
+    usage::{self, CodexStatus, LineStatus, Tool},
     weather,
 };
 
@@ -121,8 +121,9 @@ pub enum Message {
     UsageProbe,
     /// Which look it was, and what it found.
     UsageProbed(u64, usage::Status),
-    SetupClaude,
-    ClaudeSetupDone(Result<(), String>),
+    /// Adds Orbit's copy to an assistant's status line, and how that went.
+    SetupLine(Tool),
+    LineSetupDone(Tool, Result<(), String>),
     Copy(String),
     /// COSMIC Settings, on its keyboard page (the shortcuts are there).
     OpenShortcuts,
@@ -207,8 +208,9 @@ pub struct Settings {
     /// Looks started: only the latest one's answer counts (one from before
     /// a setup would undo it).
     usage_probes: u64,
-    claude_setting_up: bool,
-    claude_setup_error: Option<String>,
+    /// The assistant whose status line is being set up.
+    line_setting_up: Option<Tool>,
+    line_setup_error: Option<(Tool, String)>,
     tile_drag: Option<usize>,
     tile_over: Option<usize>,
     /// The user's own tiles: kept apart from the shared settings (see
@@ -1532,40 +1534,8 @@ impl Settings {
             )
         };
 
-        let claude_status = self.usage_status.as_ref().map(|s| &s.claude);
-        let claude_desc = match claude_status {
-            Some(ClaudeStatus::Active(provider)) => format_limits(provider),
-            Some(ClaudeStatus::Configured) => T.usage_claude_configured.to_string(),
-            _ => T.usage_claude_hint.to_string(),
-        };
-        let needs_setup = matches!(claude_status, Some(ClaudeStatus::NeedsSetup { .. } | ClaudeStatus::NotFound));
-        let mut claude_controls = widget::Row::new().spacing(8).align_y(Alignment::Center);
-        if needs_setup {
-            claude_controls = claude_controls.push(
-                button::suggested(T.usage_claude_setup)
-                    .on_press_maybe((!self.claude_setting_up).then_some(Message::SetupClaude)),
-            );
-        }
-        claude_controls = claude_controls.push(refresh());
-
-        let mut sources = settings::section().add(
-            settings::item::builder("Claude Code")
-                .description(claude_desc)
-                .control(claude_controls),
-        );
-        if needs_setup {
-            sources = sources.add(copyable(usage::CLAUDE_SNIPPET.to_string(), self.copied.as_ref()));
-        }
-        if let Some(err) = &self.claude_setup_error {
-            let msg = err.clone();
-            sources = sources.add(widget::container(text::caption(msg)).class(cosmic::theme::Container::custom(|theme| {
-                iced::widget::container::Style {
-                    text_color: Some(theme.cosmic().destructive_color().into()),
-                    ..Default::default()
-                }
-            })));
-        }
-
+        let status = self.usage_status.as_ref();
+        let sources = self.line_rows(settings::section(), Tool::Claude, status.map(|s| &s.claude), &format_limits, &refresh);
         let codex_desc = match self.usage_status.as_ref().map(|s| &s.codex) {
             Some(CodexStatus::Active(provider)) => Some(format_limits(provider)),
             Some(CodexStatus::Waiting) => Some(T.usage_codex_waiting.to_string()),
@@ -1576,9 +1546,52 @@ impl Settings {
         if let Some(desc) = codex_desc {
             codex = codex.description(desc);
         }
-        sources = sources.add(codex.control(refresh()));
+        let sources = sources.add(codex.control(refresh()));
+        let sources = self.line_rows(sources, Tool::Antigravity, status.map(|s| &s.antigravity), &format_limits, &refresh);
 
         vec![show.into(), sources.into()]
+    }
+
+    /// An assistant read through its status line: its limits, or what to
+    /// do so they show, with the line to add and any error setting it up.
+    fn line_rows<'a>(
+        &'a self,
+        mut sources: settings::Section<'a, Message>,
+        tool: Tool,
+        status: Option<&LineStatus>,
+        format_limits: &dyn Fn(&usage::Provider) -> String,
+        refresh: &dyn Fn() -> Element<'a, Message>,
+    ) -> settings::Section<'a, Message> {
+        let (name, hint, configured) = match tool {
+            Tool::Claude => ("Claude Code", T.usage_claude_hint, T.usage_claude_configured),
+            Tool::Antigravity => ("Antigravity", T.usage_antigravity_hint, T.usage_antigravity_configured),
+        };
+        let desc = match status {
+            Some(LineStatus::Active(provider)) => format_limits(provider),
+            Some(LineStatus::Configured) => configured.to_string(),
+            _ => hint.to_string(),
+        };
+        let needs_setup = matches!(status, Some(LineStatus::NeedsSetup { .. } | LineStatus::NotFound));
+        let mut controls = widget::Row::new().spacing(8).align_y(Alignment::Center);
+        if needs_setup {
+            controls = controls
+                .push(button::suggested(T.usage_claude_setup).on_press_maybe(self.line_setting_up.is_none().then_some(Message::SetupLine(tool))));
+        }
+        controls = controls.push(refresh());
+        sources = sources.add(settings::item::builder(name).description(desc).control(controls));
+        if needs_setup {
+            sources = sources.add(copyable(tool.snippet(), self.copied.as_ref()));
+        }
+        if let Some((_, err)) = self.line_setup_error.as_ref().filter(|(t, _)| *t == tool) {
+            let msg = err.clone();
+            sources = sources.add(widget::container(text::caption(msg)).class(cosmic::theme::Container::custom(|theme| {
+                iced::widget::container::Style {
+                    text_color: Some(theme.cosmic().destructive_color().into()),
+                    ..Default::default()
+                }
+            })));
+        }
+        sources
     }
 
     fn about(&self) -> Element<'_, Message> {
@@ -1669,8 +1682,8 @@ impl Application for Settings {
             usage_status: None,
             usage_probing: false,
             usage_probes: 0,
-            claude_setting_up: false,
-            claude_setup_error: None,
+            line_setting_up: None,
+            line_setup_error: None,
             tile_drag: None,
             tile_over: None,
             custom: crate::config::load_custom(),
@@ -2039,23 +2052,23 @@ impl Application for Settings {
                     self.usage_status = Some(status);
                 }
             }
-            Message::SetupClaude => {
-                if !self.claude_setting_up {
-                    self.claude_setting_up = true;
-                    self.claude_setup_error = None;
-                    return Task::perform(usage::setup_claude(), |r| cosmic::Action::App(Message::ClaudeSetupDone(r)));
+            Message::SetupLine(tool) => {
+                if self.line_setting_up.is_none() {
+                    self.line_setting_up = Some(tool);
+                    self.line_setup_error = None;
+                    return Task::perform(usage::setup(tool), move |r| cosmic::Action::App(Message::LineSetupDone(tool, r)));
                 }
             }
-            Message::ClaudeSetupDone(res) => {
-                self.claude_setting_up = false;
+            Message::LineSetupDone(tool, res) => {
+                self.line_setting_up = None;
                 match res {
                     Ok(()) => {
-                        self.claude_setup_error = None;
+                        self.line_setup_error = None;
                         // A look of after the setup, whatever one is on its way.
                         self.usage_probing = false;
                         return self.probe_usage();
                     }
-                    Err(err) => self.claude_setup_error = Some(err),
+                    Err(err) => self.line_setup_error = Some((tool, err)),
                 }
             }
             Message::Copy(text) => {

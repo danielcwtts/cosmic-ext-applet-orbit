@@ -291,6 +291,8 @@ strings!(
     usage_claude_hint,
     usage_claude_configured,
     usage_codex_waiting,
+    usage_antigravity_hint,
+    usage_antigravity_configured,
     usage_not_found,
     usage_check,
     add_cards,
