@@ -381,3 +381,5 @@ sunrise-in = Sunrise in
 sunset-in = Sunset in
 more-places = More places
 add-place = Add a place
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

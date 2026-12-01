@@ -328,7 +328,8 @@ impl Settings {
                 settings::item::builder(T.animations)
                     .description(T.animations_hint)
                     .control(switch(p.animate, |p, on| p.animate = on)),
-            );
+            )
+            .add(settings::item::builder(T.sounds).description(T.sounds_hint).control(switch(p.sounds, |p, on| p.sounds = on)));
         // What these do is in sight just below: the layout, as it would be.
         let layout = settings::section()
             .title(T.cards)

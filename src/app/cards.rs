@@ -1463,6 +1463,39 @@ impl App {
         column.into()
     }
 
+    /// The note; its "- [ ]" lines under it as boxes to tick.
+    pub(super) fn note_view(&self) -> Element<'_, Message> {
+        let editor = iced::widget::text_editor(&self.note)
+            .placeholder(T.note_placeholder)
+            .height(Length::Fixed(120.0))
+            .on_action(Message::Note);
+        let text = self.note.text();
+        let items = crate::checklist::items(&text);
+        if items.is_empty() {
+            return editor.into();
+        }
+        items.into_iter().fold(widget::Column::new().spacing(6).push(editor), |column, (line, done, what)| {
+            let label = iced::widget::rich_text([iced::widget::span::<(), _>(what.to_string()).strikethrough(done)]).size(14);
+            // Done ones fade back, struck through.
+            let label = if done {
+                label.class(theme::Text::Custom(|theme| iced::widget::text::Style {
+                    color: Some(Color::from(theme.cosmic().background(false).on).scale_alpha(0.5)),
+                    ..Default::default()
+                }))
+            } else {
+                label
+            };
+            column.push(
+                widget::Row::new()
+                    .spacing(10)
+                    .align_y(Alignment::Center)
+                    .push(widget::checkbox(done).on_toggle(move |_| Message::NoteCheck(line)))
+                    .push(label.width(Length::Fill)),
+            )
+        })
+        .into()
+    }
+
     /// systemd's services: searched, or the pinned and failed ones; each
     /// with its state, its journal, and starting, stopping, restarting.
     pub(super) fn services_view(&self) -> Element<'_, Message> {

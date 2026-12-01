@@ -650,6 +650,8 @@ pub enum Message {
     ServiceLogs(String),
     PinService(String),
     Note(iced::widget::text_editor::Action),
+    /// A to-do line of the note ticked or unticked, by its line number.
+    NoteCheck(usize),
     Seek,
     Eject(sys::Drive),
     Ejected(Result<(), String>, Vec<sys::Drive>),
@@ -1774,14 +1776,7 @@ impl App {
             Section::Vms => (self.vms_view(), Look::Padded),
             Section::Phone => (self.phone_view(), Look::Padded),
             Section::Script(id) => (self.script_view(id)?, Look::Padded),
-            Section::Notes => (
-                iced::widget::text_editor(&self.note)
-                    .placeholder(T.note_placeholder)
-                    .height(Length::Fixed(120.0))
-                    .on_action(Message::Note)
-                    .into(),
-                Look::Padded,
-            ),
+            Section::Notes => (self.note_view(), Look::Padded),
         })
     }
 
@@ -1809,6 +1804,10 @@ impl App {
         // Searching: what's typed on top, settings to open under.
         if searching {
             columns[0].insert(0, shape(self.search_line(), islands));
+            if let Some(sum) = self.sum_line() {
+                columns[0].insert(1, shape(sum, islands));
+                found = true;
+            }
             columns[0].extend(self.search_end(found).map(|end| shape(end, islands)));
         }
         columns
@@ -1912,6 +1911,13 @@ impl App {
             self.waved = Some((changed, Instant::now()));
         }
         Task::batch(tasks)
+    }
+
+    /// One of the sound theme's sounds, if they're on; none in a preview.
+    fn sound(&self, id: &'static str) {
+        if self.prefs.sounds && preview().is_none() {
+            desktop::sound(id);
+        }
     }
 
     /// The note kept, if it changed.
@@ -2049,6 +2055,11 @@ impl App {
         let at = Instant::now();
         let focused = self.pomodoro.focused(at);
         if let Some(phase) = self.pomodoro.tick(at) {
+            // Quiet under the user's do not disturb; not under the one a
+            // focus phase put on itself, which this chime ends.
+            if !self.dnd || self.dnd_for_focus {
+                self.sound("complete");
+            }
             if phase != pomodoro::Phase::Focus {
                 self.log_focus(focused);
                 if self.prefs.animate {
@@ -2874,7 +2885,10 @@ impl cosmic::Application for App {
             }
             Message::SearchGo if !self.query.is_empty() => {
                 if let Some(hit) = self.first_hit() {
-                    self.query.clear();
+                    // A sum stays in sight, to show it was copied.
+                    if !matches!(hit, Message::Copy(_)) {
+                        self.query.clear();
+                    }
                     return self.update(hit);
                 }
             }
@@ -3263,6 +3277,18 @@ impl cosmic::Application for App {
                 }
                 self.note.perform(action);
             }
+            Message::NoteCheck(line) => {
+                if let Some(text) = crate::checklist::toggle(&self.note.text(), line) {
+                    // The same length: the cursor stays where it was.
+                    let cursor = self.note.cursor();
+                    self.note = iced::widget::text_editor::Content::with_text(&text);
+                    self.note.move_to(cursor);
+                    if !private() {
+                        self.note_changed = Some(Instant::now());
+                        self.save_note();
+                    }
+                }
+            }
             Message::Seek => {
                 if let (Some(at), Some(media)) = (self.seek_drag.take(), self.media.as_mut()) {
                     let to = Duration::from_secs_f32(at);
@@ -3367,6 +3393,9 @@ impl cosmic::Application for App {
                 }
                 for (_, length) in self.timers.iter().filter(|(ends, _)| *ends <= now) {
                     tasks.push(fire(desktop::notify(T.timer_done.to_string(), pomodoro::clock(*length))));
+                }
+                if !self.dnd && self.timers.iter().any(|(ends, _)| *ends <= now) {
+                    self.sound("complete");
                 }
                 self.timers.retain(|(ends, _)| *ends > now);
                 if self.note_changed.is_some_and(|at| at.elapsed() >= Duration::from_secs(1)) {
@@ -3592,6 +3621,7 @@ impl cosmic::Application for App {
             }
             Message::TileClick(tile) => {
                 self.tapped = Some((tile, Instant::now()));
+                self.sound("audio-volume-change");
                 return self.click(tile);
             }
             Message::Volume(level) => {
