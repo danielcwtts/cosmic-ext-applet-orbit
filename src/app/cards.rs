@@ -326,18 +326,21 @@ impl App {
             .into()
     }
 
-    /// December: a few flakes drifting behind the calendar's head while the
-    /// cards move, fading away as they stop.
+    /// The time of year behind the calendar's head while the cards move:
+    /// snowflakes, petals, fireflies or leaves, fading away as they stop.
+    /// South of the equator (the weather's place says) the other way round.
     fn snowing<'a>(&self, head: Element<'a, Message>) -> Element<'a, Message> {
-        let Some(t) = self.moving().filter(|_| self.now.month() == 12) else { return head };
+        let Some(t) = self.moving() else { return head };
         let fade = ((MOTION.as_secs_f32() - t) / 2.0).min(1.0);
         if fade <= 0.0 {
             return head;
         }
+        let south = self.prefs.weather_place.as_ref().is_some_and(|p| p.latitude < 0.0);
+        let season = sky::Season::of(self.now.month(), south);
         container(
             iced::widget::Stack::new()
                 .push(head)
-                .push_under(iced::widget::canvas(sky::Snow { t, fade }).width(Length::Fill).height(Length::Fill)),
+                .push_under(iced::widget::canvas(sky::Seasonal { season, t, fade }).width(Length::Fill).height(Length::Fill)),
         )
         .clip(true)
         .into()

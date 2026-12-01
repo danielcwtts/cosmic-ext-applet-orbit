@@ -609,28 +609,162 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Check {
     }
 }
 
-/// December's few snowflakes drifting down behind the calendar's head, at
-/// `fade` of their faint color.
-pub struct Snow {
+/// The time of year, as the calendar's head shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Season {
+    Winter,
+    Spring,
+    Summer,
+    Autumn,
+}
+
+impl Season {
+    /// By the month; the other way round south of the equator.
+    pub fn of(month: i8, south: bool) -> Season {
+        let north = match month {
+            3..=5 => Season::Spring,
+            6..=8 => Season::Summer,
+            9..=11 => Season::Autumn,
+            _ => Season::Winter,
+        };
+        if !south {
+            return north;
+        }
+        match north {
+            Season::Winter => Season::Summer,
+            Season::Spring => Season::Autumn,
+            Season::Summer => Season::Winter,
+            Season::Autumn => Season::Spring,
+        }
+    }
+}
+
+/// Behind the calendar's head while the cards move: snowflakes in winter,
+/// petals in spring, fireflies in summer, leaves in autumn; `fade` 1 to 0
+/// as the motion stops.
+pub struct Seasonal {
+    pub season: Season,
     pub t: f32,
     pub fade: f32,
 }
 
-impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Snow {
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
     type State = ();
 
     fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
         let fg: Color = theme.cosmic().on_bg_color().into();
-        let (w, h, t) = (bounds.width, bounds.height, self.t);
+        let (w, h, t, fade) = (bounds.width, bounds.height, self.t, self.fade);
         let mut frame = Frame::new(renderer, bounds.size());
-        for i in 0..8 {
-            let fall = 6.0 + hash(i + 50) * 6.0;
-            let y = ((t * fall / (h + 8.0)) + hash(i + 60)).fract() * (h + 8.0) - 4.0;
-            let x = hash(i) * w + (t * 0.7 + i as f32).sin() * 5.0;
-            frame.fill(&Path::circle(Point::new(x, y), 0.8 + hash(i + 70) * 0.9), faded(fg, 0.25 * self.fade));
+        // Something falling through the head and round again, swaying.
+        let falling = |i: u32, speed: f32, sway: f32| {
+            let fall = speed * (0.7 + hash(i + 50) * 0.6);
+            let y = ((t * fall / (h + 16.0)) + hash(i + 60)).fract() * (h + 16.0) - 8.0;
+            let x = hash(i) * w + (t * (0.5 + hash(i + 80) * 0.5) + i as f32).sin() * sway;
+            Point::new(x, y)
+        };
+        match self.season {
+            Season::Winter => {
+                for i in 0..9 {
+                    let at = falling(i, 7.0, 6.0);
+                    let r = 2.6 + hash(i + 70) * 2.2;
+                    let spin = t * (0.3 + hash(i + 90) * 0.4) * if i % 2 == 0 { 1.0 } else { -1.0 };
+                    let color = faded(fg, (0.3 + hash(i + 100) * 0.2) * fade);
+                    frame.with_save(|f| {
+                        f.translate(cosmic::iced::Vector::new(at.x, at.y));
+                        f.rotate(spin);
+                        f.stroke(&flake(r), stroke(color, 0.7));
+                    });
+                }
+            }
+            Season::Spring => {
+                let pinks = [Color::from_rgb8(0xf9, 0xa8, 0xd4), Color::from_rgb8(0xfb, 0xcf, 0xe8), Color::from_rgb8(0xfd, 0xf2, 0xf8)];
+                for i in 0..9 {
+                    let at = falling(i, 6.0, 9.0);
+                    let size = 2.2 + hash(i + 70) * 1.6;
+                    let spin = t * (0.8 + hash(i + 90)) + hash(i + 95) * TAU;
+                    let color = faded(pinks[i as usize % 3], 0.6 * fade);
+                    frame.with_save(|f| {
+                        f.translate(cosmic::iced::Vector::new(at.x, at.y));
+                        f.rotate(spin);
+                        // Tumbling: narrower as it turns edge-on.
+                        f.scale_nonuniform(cosmic::iced::Vector::new(1.0, 0.45 + 0.55 * (t * 1.7 + i as f32).sin().abs()));
+                        f.fill(&petal(size), color);
+                    });
+                }
+            }
+            Season::Summer => {
+                let glow = Color::from_rgb8(0xfd, 0xe6, 0x8a);
+                for i in 0..7 {
+                    // Wandering, not falling; blinking on and off.
+                    let x = (hash(i) * w + (t * (0.25 + hash(i + 80) * 0.3) + i as f32 * 2.1).sin() * 18.0).rem_euclid(w.max(1.0));
+                    let y = h * (0.2 + 0.6 * hash(i + 60)) + (t * (0.4 + hash(i + 85) * 0.3) + i as f32).cos() * 6.0;
+                    let blink = (0.5 + 0.5 * (t * (1.2 + hash(i + 90)) + hash(i + 95) * TAU).sin()).powi(3);
+                    let at = Point::new(x, y);
+                    frame.fill(&Path::circle(at, 3.4), faded(glow, 0.14 * blink * fade));
+                    frame.fill(&Path::circle(at, 1.1), faded(glow, 0.8 * blink * fade));
+                }
+            }
+            Season::Autumn => {
+                let leaves = [Color::from_rgb8(0xf5, 0x9e, 0x0b), Color::from_rgb8(0xef, 0x44, 0x44), Color::from_rgb8(0xd9, 0x77, 0x06), Color::from_rgb8(0xea, 0x58, 0x0c)];
+                for i in 0..8 {
+                    let at = falling(i, 8.0, 12.0);
+                    let size = 3.2 + hash(i + 70) * 2.0;
+                    // Rocking as it falls, as leaves do.
+                    let rock = (t * (1.1 + hash(i + 90) * 0.6) + i as f32).sin() * 0.9 + hash(i + 95) * TAU;
+                    let color = faded(leaves[i as usize % 4], 0.6 * fade);
+                    frame.with_save(|f| {
+                        f.translate(cosmic::iced::Vector::new(at.x, at.y));
+                        f.rotate(rock);
+                        f.fill(&leaf(size), color);
+                        f.stroke(&Path::line(Point::new(0.0, -size), Point::new(0.0, size * 1.25)), stroke(faded(Color::BLACK, 0.18 * fade), 0.5));
+                    });
+                }
+            }
         }
         vec![frame.into_geometry()]
     }
+}
+
+/// A snow crystal of radius `r` round the origin: six arms, each with two
+/// small branches.
+fn flake(r: f32) -> Path {
+    Path::new(|b| {
+        for arm in 0..6 {
+            let a = arm as f32 * TAU / 6.0;
+            let (sin, cos) = a.sin_cos();
+            b.move_to(Point::ORIGIN);
+            b.line_to(Point::new(cos * r, sin * r));
+            // The branches, two thirds out, angled back by 40°.
+            let (bx, by) = (cos * r * 0.6, sin * r * 0.6);
+            for side in [-1.0f32, 1.0] {
+                let (s, c) = (a + side * 0.7).sin_cos();
+                b.move_to(Point::new(bx, by));
+                b.line_to(Point::new(bx + c * r * 0.35, by + s * r * 0.35));
+            }
+        }
+    })
+}
+
+/// A cherry petal pointing up, its notched end down.
+fn petal(r: f32) -> Path {
+    Path::new(|b| {
+        b.move_to(Point::new(0.0, -r));
+        b.quadratic_curve_to(Point::new(r * 1.1, -r * 0.2), Point::new(r * 0.35, r));
+        b.line_to(Point::new(0.0, r * 0.7));
+        b.line_to(Point::new(-r * 0.35, r));
+        b.quadratic_curve_to(Point::new(-r * 1.1, -r * 0.2), Point::new(0.0, -r));
+        b.close();
+    })
+}
+
+/// A leaf: pointed at both ends, wider near its stem.
+fn leaf(r: f32) -> Path {
+    Path::new(|b| {
+        b.move_to(Point::new(0.0, -r));
+        b.quadratic_curve_to(Point::new(r * 0.9, r * 0.1), Point::new(0.0, r));
+        b.quadratic_curve_to(Point::new(-r * 0.9, r * 0.1), Point::new(0.0, -r));
+        b.close();
+    })
 }
 
 /// A small five-pointed star in the accent: Christmas, on the calendar.
@@ -666,6 +800,16 @@ pub fn ease(elapsed: f32, seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seasons_turn_round_south_of_the_equator() {
+        assert_eq!(Season::of(12, false), Season::Winter);
+        assert_eq!(Season::of(2, false), Season::Winter);
+        assert_eq!(Season::of(4, false), Season::Spring);
+        assert_eq!(Season::of(7, false), Season::Summer);
+        assert_eq!(Season::of(10, false), Season::Autumn);
+        assert_eq!((Season::of(12, true), Season::of(4, true)), (Season::Summer, Season::Autumn));
+    }
 
     #[test]
     fn eases_and_hashes() {
