@@ -22,11 +22,11 @@ This is an unofficial community project. It isn't made or endorsed by System76.
 <table>
 <tr>
 <td align="center">
-<img src="data/screenshots/dropdown.png" height="360" alt="Orbit's popup with tiles, the calendar and the weather as a bar hour by hour and the days on one temperature scale">
+<img src="data/screenshots/dropdown.png" height="360" alt="Orbit's popup: a greeting, tiles and sliders, the calendar in December's snow with the day of the year, and the weather with air quality and the time to sunset">
 <br><sub>The popup</sub>
 </td>
 <td align="center">
-<img src="data/screenshots/islands.png" height="360" alt="Orbit's cards as separate islands, with the AI usage and world clocks">
+<img src="data/screenshots/islands.png" height="360" alt="Orbit's cards as separate islands, folded: the calendar, the weather, the AI usage, world clocks, timers and alarms">
 <br><sub>Cards as separate islands</sub>
 </td>
 <td align="center">
@@ -35,7 +35,7 @@ This is an unofficial community project. It isn't made or endorsed by System76.
 </td>
 </tr>
 </table>
-<img src="data/screenshots/columns.png" width="760" alt="Orbit in three columns: the calendar, weather, clocks, tasks, a note, the system load and AI usage">
+<img src="data/screenshots/columns.png" width="760" alt="Orbit in three columns: the calendar, the weather, clocks with timers and alarms, tasks, a note, the system card with temperatures, GPU and disk, and AI usage">
 <br><sub>Three columns of cards</sub>
 </div>
 

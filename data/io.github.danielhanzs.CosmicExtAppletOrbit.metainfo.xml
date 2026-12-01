@@ -58,15 +58,15 @@
   </description>
   <screenshots>
     <screenshot type="default">
-      <caption>Quick tiles, sliders, the calendar and the weather hour by hour, in one popup</caption>
+      <caption>Quick tiles, sliders, the calendar and the weather with air quality, in one popup</caption>
       <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.3.1/data/screenshots/dropdown.png</image>
     </screenshot>
     <screenshot>
-      <caption>In three columns: the calendar, weather, clocks, tasks, a note, the system load and AI usage</caption>
+      <caption>In three columns: the calendar, weather, clocks and alarms, tasks, a note, the system card and AI usage</caption>
       <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.3.1/data/screenshots/columns.png</image>
     </screenshot>
     <screenshot>
-      <caption>As separate islands, with medium-contrast tiles, the AI usage and world clocks</caption>
+      <caption>As separate islands, folded, with medium-contrast tiles, the AI usage and world clocks</caption>
       <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.3.1/data/screenshots/islands.png</image>
     </screenshot>
     <screenshot>
