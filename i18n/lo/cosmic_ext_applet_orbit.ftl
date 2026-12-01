@@ -341,3 +341,4 @@ this-week = ອາທິດນີ້
 charge-alert = ແຈ້ງເມື່ອສາກເຕັມ
 charged-unplug = ສາກແລ້ວ — ຖອດສາຍສາກໄດ້
 no-matches = ບໍ່ພົບລາຍການທີ່ກົງກັນ
+days-in-a-row = Days in a row

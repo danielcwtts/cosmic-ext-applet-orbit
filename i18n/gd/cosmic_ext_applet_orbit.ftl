@@ -341,3 +341,4 @@ this-week = An t-seachdain seo
 charge-alert = Innis dhomh nuair a bhios e air teàirrdseadh
 charged-unplug = Air teàirrdseadh — faodaidh tu a thoirt às a' bhalla
 no-matches = Gun toradh
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = สัปดาห์นี้
 charge-alert = แจ้งเมื่อชาร์จแล้ว
 charged-unplug = ชาร์จแล้ว — ถอดปลั๊กได้
 no-matches = ไม่พบรายการที่ตรงกัน
+days-in-a-row = Days in a row

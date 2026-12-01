@@ -341,3 +341,4 @@ this-week = Esta semana
 charge-alert = Avisarme al cargarse
 charged-unplug = Cargada — ya puedes desconectar
 no-matches = Sin coincidencias
+days-in-a-row = Days in a row

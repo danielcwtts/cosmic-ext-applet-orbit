@@ -426,10 +426,39 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Level {
     }
 }
 
-/// A ring filled as far as `done` (0 to 1), in the accent: a timer's.
+/// A ring filled as far as `done` (0 to 1), in the accent: a timer's;
+/// `confetti` seconds into a burst from it, a focus done.
 pub struct Ring {
     pub done: f32,
     pub pulse: f32,
+    pub confetti: Option<f32>,
+}
+
+/// Seconds the confetti flies.
+pub const CONFETTI: f32 = 1.2;
+
+/// A frame reaching `out` past the widget on every side: for what flies
+/// beyond it. Drawn at the widget's own coordinates.
+fn wide(renderer: &Renderer, bounds: Rectangle, out: f32) -> Frame {
+    Frame::with_bounds(renderer, Rectangle::new(Point::new(-out, -out), Size::new(bounds.width + out * 2.0, bounds.height + out * 2.0)))
+}
+
+/// Confetti from `c`, `t` seconds in: two dozen bits thrown up and out,
+/// falling, turning and fading.
+fn confetti(frame: &mut Frame, c: Point, t: f32, accent: Color) {
+    let colors = [accent, Color::from_rgb(1.0, 0.78, 0.2), Color::from_rgb(0.95, 0.42, 0.6), Color::from_rgb(0.3, 0.78, 0.72), Color::from_rgb(0.45, 0.6, 1.0)];
+    let fade = 1.0 - (t / CONFETTI).clamp(0.0, 1.0).powi(2);
+    for i in 0..24u32 {
+        let (sin, cos) = (-PI / 2.0 + (hash(i) - 0.5) * PI * 1.5).sin_cos();
+        let speed = 50.0 + hash(i + 24) * 60.0;
+        let at = Point::new(c.x + cos * speed * t, c.y + sin * speed * t + 100.0 * t * t);
+        let spin = t * (4.0 + hash(i + 48) * 8.0) + i as f32;
+        frame.with_save(|f| {
+            f.translate(cosmic::iced::Vector::new(at.x, at.y));
+            f.rotate(spin);
+            f.fill_rectangle(Point::new(-2.0, -1.0), Size::new(4.0, 2.0), faded(colors[i as usize % colors.len()], fade));
+        });
+    }
 }
 
 impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Ring {
@@ -450,7 +479,73 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Ring {
             frame.stroke(&arc, stroke(accent, 2.5));
         }
         frame.fill(&Path::circle(c, 1.5 + self.pulse), accent);
-        vec![frame.into_geometry()]
+        let mut layers = vec![frame.into_geometry()];
+        if let Some(t) = self.confetti.filter(|t| *t < CONFETTI) {
+            let mut wide = wide(renderer, bounds, 120.0);
+            confetti(&mut wide, c, t, accent);
+            layers.push(wide.into_geometry());
+        }
+        layers
+    }
+}
+
+/// A birthday's cake: in the accent (on it, when `on_accent`), its flame
+/// warm; `sparkle` seconds into a twinkle around it, on the day.
+pub struct Cake {
+    pub on_accent: bool,
+    pub sparkle: Option<f32>,
+}
+
+/// Seconds the sparkle twinkles.
+pub const SPARKLE: f32 = 1.0;
+
+impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Cake {
+    type State = ();
+
+    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
+        let cosmic = theme.cosmic();
+        let accent: Color = cosmic.accent_color().into();
+        let color: Color = if self.on_accent { cosmic.accent_button.on.into() } else { accent };
+        let warm = Color::from_rgb(1.0, 0.62, 0.15);
+        let mut frame = Frame::new(renderer, bounds.size());
+        // Drawn on a 16 by 12 grid, in the middle.
+        let k = (bounds.width / 16.0).min(bounds.height / 12.0);
+        frame.translate(cosmic::iced::Vector::new((bounds.width - 16.0 * k) / 2.0, (bounds.height - 12.0 * k) / 2.0));
+        frame.scale(k);
+        frame.fill(&Path::rounded_rectangle(Point::new(2.0, 6.0), Size::new(12.0, 6.0), 1.5.into()), color);
+        frame.fill_rectangle(Point::new(7.2, 2.6), Size::new(1.6, 3.4), color);
+        frame.fill(&Path::circle(Point::new(8.0, 1.4), 1.4), warm);
+        let mut layers = vec![frame.into_geometry()];
+        if let Some(t) = self.sparkle.filter(|t| *t < SPARKLE) {
+            let mut wide = wide(renderer, bounds, 16.0);
+            let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+            let reach = bounds.width.max(bounds.height) * 0.6 + 2.0;
+            for i in 0..6u32 {
+                // Each star in its turn: grows, shines, shrinks.
+                let p = ((t / SPARKLE - hash(i + 90) * 0.4) / 0.6).clamp(0.0, 1.0);
+                let size = (p * PI).sin() * 2.6;
+                if size <= 0.05 {
+                    continue;
+                }
+                let (sin, cos) = (i as f32 * TAU / 6.0 + hash(i + 91)).sin_cos();
+                let r = reach * (0.8 + 0.4 * p);
+                let at = Point::new(c.x + cos * r, c.y + sin * r);
+                let star = Path::new(|b| {
+                    b.move_to(Point::new(at.x, at.y - size));
+                    b.line_to(Point::new(at.x + size * 0.3, at.y - size * 0.3));
+                    b.line_to(Point::new(at.x + size, at.y));
+                    b.line_to(Point::new(at.x + size * 0.3, at.y + size * 0.3));
+                    b.line_to(Point::new(at.x, at.y + size));
+                    b.line_to(Point::new(at.x - size * 0.3, at.y + size * 0.3));
+                    b.line_to(Point::new(at.x - size, at.y));
+                    b.line_to(Point::new(at.x - size * 0.3, at.y - size * 0.3));
+                    b.close();
+                });
+                wide.fill(&star, faded(if i % 2 == 0 { warm } else { accent }, (p * PI).sin()));
+            }
+            layers.push(wide.into_geometry());
+        }
+        layers
     }
 }
 

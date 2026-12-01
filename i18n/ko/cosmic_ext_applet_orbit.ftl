@@ -341,3 +341,4 @@ this-week = 이번 주
 charge-alert = 충전되면 알림
 charged-unplug = 충전됨 — 전원을 분리해도 됩니다
 no-matches = 일치하는 항목 없음
+days-in-a-row = Days in a row

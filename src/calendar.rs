@@ -20,6 +20,8 @@ pub struct Event {
     pub location: String,
     /// A video meeting to join, found in the event's text.
     pub link: Option<String>,
+    /// Someone's birthday: from contacts, marked so by its calendar.
+    pub birthday: bool,
     /// For an all-day event: its own dates, which EDS reads as UTC times and
     /// so lets spill into a neighbouring day.
     days: Option<AllDay>,
@@ -37,7 +39,7 @@ struct AllDay {
 impl Event {
     /// A timed event of today, made up: the preview's, the tests'.
     pub fn timed(summary: &str, start: civil::Time, end: civil::Time) -> Self {
-        Self { summary: summary.into(), start: Some(start), end: Some(end), location: String::new(), link: None, days: None }
+        Self { summary: summary.into(), start: Some(start), end: Some(end), location: String::new(), link: None, birthday: false, days: None }
     }
 
     /// Minutes to its start when it starts within `ahead` minutes; 0 once
@@ -337,6 +339,7 @@ fn parse(ics: &str, tz: &TimeZone) -> Vec<Event> {
                     end: None,
                     location: String::new(),
                     link: None,
+                    birthday: false,
                     days: None,
                 });
                 all_day = (None, None, None);
@@ -377,6 +380,13 @@ fn parse(ics: &str, tz: &TimeZone) -> Vec<Event> {
                         all_day.1 = event.end.is_none().then(|| date(&value)).flatten();
                     }
                     "RRULE" => all_day.2 = frequency(&value),
+                    // By how calendars of contacts' birthdays mark them, not
+                    // by the title, which is in any language. EDS's: the
+                    // contact's id and "-birthday"; Nextcloud's: its own
+                    // field; others: a category.
+                    "UID" => event.birthday |= value.ends_with("-birthday"),
+                    "X-NEXTCLOUD-BC-FIELD-TYPE" => event.birthday |= value == "BDAY",
+                    "CATEGORIES" => event.birthday |= value.split(',').any(|c| c.trim().eq_ignore_ascii_case("birthday")),
                     _ => {}
                 }
             }
@@ -487,6 +497,20 @@ mod tests {
         let rent = Event { days: Some(rent), ..holiday.clone() };
         assert!(rent.on(civil::date(2026, 10, 31)));
         assert!(!rent.on(civil::date(2026, 11, 1)) && !rent.on(civil::date(2026, 11, 30)) && !rent.on(civil::date(2026, 12, 1)));
+    }
+
+    #[test]
+    fn birthdays() {
+        let event = |lines: &str| parse(&format!("BEGIN:VEVENT\r\n{lines}SUMMARY:x\r\nDTSTART;VALUE=DATE:19900503\r\nEND:VEVENT\r\n"), &TimeZone::UTC)[0].birthday;
+        // Evolution's contacts calendar, in any language.
+        assert!(event("UID:pas-id-5F3A0C1B00000001-birthday\r\nCATEGORIES:Születésnap\r\nX-EVOLUTION-SINCE-YEAR:1990\r\nRRULE:FREQ=YEARLY\r\n"));
+        assert!(!event("UID:pas-id-5F3A0C1B00000001-anniversary\r\nCATEGORIES:Anniversary\r\n"));
+        assert!(event("UID:abc-BDAY\r\nX-NEXTCLOUD-BC-FIELD-TYPE:BDAY\r\n"));
+        assert!(event("UID:1@x\r\nCATEGORIES:Family,BIRTHDAY\r\n"));
+        // A title alone isn't enough.
+        assert!(!parse("BEGIN:VEVENT\r\nUID:7@google.com\r\nSUMMARY:Anna's birthday party\r\nDTSTART:20261029T170000Z\r\nEND:VEVENT\r\n", &TimeZone::UTC)[0].birthday);
+        // An alarm inside doesn't count.
+        assert!(!event("BEGIN:VALARM\r\nUID:x-birthday\r\nEND:VALARM\r\n"));
     }
 
     #[test]

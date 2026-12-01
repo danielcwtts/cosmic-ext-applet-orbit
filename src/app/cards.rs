@@ -36,6 +36,7 @@ impl App {
                 let other = day.month() != first.month();
                 let selected = day == self.selected;
                 let busy = self.events.as_ref().is_some_and(|e| e.contains_key(&day));
+                let birthday = self.events.as_ref().and_then(|e| e.get(&day)).is_some_and(|e| e.iter().any(|e| e.birthday));
                 let mut number = text::body(day.day().to_string());
                 if day == today && !selected {
                     number = number.class(theme::Text::Accent).font(cosmic::font::bold());
@@ -45,7 +46,11 @@ impl App {
                         ..Default::default()
                     }));
                 }
-                let dot: Element<'_, Message> = if busy { dot(selected) } else { widget::space().height(5).into() };
+                let dot: Element<'_, Message> = match () {
+                    _ if birthday => self.cake(day, selected, 11.0, 8.0),
+                    _ if busy => dot(selected),
+                    _ => widget::space().height(5).into(),
+                };
                 let cell = widget::Column::new()
                     .spacing(2)
                     .align_x(Alignment::Center)
@@ -152,6 +157,7 @@ impl App {
                             .align_y(Alignment::Center)
                             .push(text::caption(when).width(Length::Fixed(90.0)))
                             .push(container(info).width(Length::Fill))
+                            .push_maybe(event.birthday.then(|| self.cake(self.selected, false, 16.0, 16.0)))
                             .push_maybe(self.join_button(event)),
                     );
                 }
@@ -253,6 +259,7 @@ impl App {
                         iced::widget::canvas(sky::Ring {
                             done: self.pomodoro.done(Instant::now()),
                             pulse: if self.pomodoro.running() { self.pulse().unwrap_or(0.0) } else { 0.0 },
+                            confetti: self.confetti.filter(|_| self.prefs.animate).map(|at| at.elapsed().as_secs_f32()),
                         })
                         .width(Length::Fixed(24.0))
                         .height(Length::Fixed(24.0)),
@@ -355,6 +362,13 @@ impl App {
             .padding(6)
             .on_press_maybe((!busy).then_some(message))
             .into()
+    }
+
+    /// A birthday's cake on `day`: today's sparkles a moment as the popup opens.
+    fn cake(&self, day: jiff::civil::Date, on_accent: bool, width: f32, height: f32) -> Element<'static, Message> {
+        let t = self.opened.elapsed().as_secs_f32();
+        let sparkle = (self.prefs.animate && day == self.now.date() && t < sky::SPARKLE).then_some(t);
+        iced::widget::canvas(sky::Cake { on_accent, sparkle }).width(Length::Fixed(width)).height(Length::Fixed(height)).into()
     }
 
     /// A slow beat, 0 to 1, for what marks now.

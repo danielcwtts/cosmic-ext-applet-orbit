@@ -341,3 +341,4 @@ this-week = Aquesta setmana
 charge-alert = M'avisar un còp cargat
 charged-unplug = Cargat — podètz desbrancar
 no-matches = Cap de resultat
+days-in-a-row = Days in a row

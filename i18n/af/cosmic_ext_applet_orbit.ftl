@@ -341,3 +341,4 @@ this-week = Hierdie week
 charge-alert = Laat weet my wanneer gelaai
 charged-unplug = Gelaai — jy kan ontkoppel
 no-matches = Geen resultate
+days-in-a-row = Days in a row

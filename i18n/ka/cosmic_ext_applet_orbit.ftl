@@ -341,3 +341,4 @@ this-week = ეს კვირა
 charge-alert = შემატყობინე დამუხტვისას
 charged-unplug = დამუხტულია — შეგიძლია დამტენი გამორთო
 no-matches = დამთხვევა არ არის
+days-in-a-row = Days in a row

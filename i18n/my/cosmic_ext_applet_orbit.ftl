@@ -341,3 +341,4 @@ this-week = ဤအပတ်
 charge-alert = အားပြည့်လျှင် အသိပေးရန်
 charged-unplug = အားသွင်းပြီးပါပြီ — ပလပ်ဖြုတ်နိုင်ပါပြီ
 no-matches = ကိုက်ညီမှု မရှိပါ
+days-in-a-row = Days in a row

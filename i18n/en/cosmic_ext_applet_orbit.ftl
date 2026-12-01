@@ -341,3 +341,4 @@ this-week = This week
 charge-alert = Tell me when charged
 charged-unplug = Charged — you can unplug
 no-matches = No matches
+days-in-a-row = Days in a row

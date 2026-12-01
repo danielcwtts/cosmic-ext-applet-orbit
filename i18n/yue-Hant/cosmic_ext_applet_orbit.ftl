@@ -341,3 +341,4 @@ this-week = 今個禮拜
 charge-alert = 充好電話我知
 charged-unplug = 充好電 — 可以拔插頭
 no-matches = 冇相符結果
+days-in-a-row = Days in a row

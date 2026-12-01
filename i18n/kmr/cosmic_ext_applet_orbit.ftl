@@ -341,3 +341,4 @@ this-week = Ev hefte
 charge-alert = Dema barkirî bû agahdar bike
 charged-unplug = Barkirî ye — tu dikarî jê derxî
 no-matches = Tu encam tune
+days-in-a-row = Days in a row

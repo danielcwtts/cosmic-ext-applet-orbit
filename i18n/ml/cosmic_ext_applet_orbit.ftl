@@ -341,3 +341,4 @@ this-week = ഈ ആഴ്ച
 charge-alert = ചാർജായാൽ അറിയിക്കുക
 charged-unplug = ചാർജായി — പ്ലഗ് ഊരാം
 no-matches = പൊരുത്തങ്ങളൊന്നുമില്ല
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Minggu ini
 charge-alert = Beritahu saya apabila sudah dicas
 charged-unplug = Sudah dicas — anda boleh cabut palam
 no-matches = Tiada padanan
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Ddurt-a
 charge-alert = Ini-yi-d mi ara teččur tzermemt
 charged-unplug = Teččur — tzemreḍ ad tekkseḍ asaru
 no-matches = Ulac igmaḍ
+days-in-a-row = Days in a row

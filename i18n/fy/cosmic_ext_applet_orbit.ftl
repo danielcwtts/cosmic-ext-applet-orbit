@@ -341,3 +341,4 @@ this-week = Dizze wike
 charge-alert = Melde as it opladen is
 charged-unplug = Opladen — do kinst de stekker derút lûke
 no-matches = Gjin treffers
+days-in-a-row = Days in a row

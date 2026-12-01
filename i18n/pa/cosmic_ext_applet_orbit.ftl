@@ -341,3 +341,4 @@ this-week = ਇਸ ਹਫ਼ਤੇ
 charge-alert = ਚਾਰਜ ਹੋਣ 'ਤੇ ਦੱਸੋ
 charged-unplug = ਚਾਰਜ ਹੋ ਗਈ — ਪਲੱਗ ਕੱਢ ਸਕਦੇ ਹੋ
 no-matches = ਕੋਈ ਮੇਲ ਨਹੀਂ
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Осы апта
 charge-alert = Зарядталғанда хабарлау
 charged-unplug = Зарядталды — ажыратуға болады
 no-matches = Сәйкестік жоқ
+days-in-a-row = Days in a row

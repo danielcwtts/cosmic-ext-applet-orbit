@@ -341,3 +341,4 @@ this-week = Minggu ini
 charge-alert = Beri tahu saat terisi penuh
 charged-unplug = Terisi — cabut pengisi daya
 no-matches = Tidak ada yang cocok
+days-in-a-row = Days in a row

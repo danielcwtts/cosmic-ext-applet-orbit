@@ -341,3 +341,4 @@ this-week = Denne uge
 charge-alert = Giv besked, når den er opladet
 charged-unplug = Opladet — du kan tage stikket ud
 no-matches = Ingen resultater
+days-in-a-row = Days in a row

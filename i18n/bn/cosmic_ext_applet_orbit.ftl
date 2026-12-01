@@ -341,3 +341,4 @@ this-week = এই সপ্তাহ
 charge-alert = চার্জ হলে জানান
 charged-unplug = চার্জ হয়েছে — আনপ্লাগ করতে পারেন
 no-matches = কোনো মিল নেই
+days-in-a-row = Days in a row

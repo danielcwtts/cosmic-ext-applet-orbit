@@ -341,3 +341,4 @@ this-week = Tämä viikko
 charge-alert = Ilmoita, kun ladattu
 charged-unplug = Ladattu — voit irrottaa laturin
 no-matches = Ei osumia
+days-in-a-row = Days in a row
