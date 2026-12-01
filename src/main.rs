@@ -5,6 +5,7 @@ mod app;
 mod audio;
 mod bus;
 mod calendar;
+mod capture;
 mod check;
 mod config;
 mod ddc;
