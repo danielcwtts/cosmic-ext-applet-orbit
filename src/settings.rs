@@ -917,6 +917,14 @@ impl Settings {
             }
             Sub::Card(Section::Calendar) => {
                 column.push(text::caption(T.card_calendar_hint).into());
+                column.push(
+                    settings::section()
+                        .add(settings::item(
+                            T.calendar_layout,
+                            segments(vec![(false, T.month_view), (true, T.agenda)], self.prefs.calendar_agenda, |p, v| p.calendar_agenda = v),
+                        ))
+                        .into(),
+                );
                 column.push(self.calendar_list());
                 column.push(scenery(self.prefs.calendar_scenery, |p, v| p.calendar_scenery = v));
             }
