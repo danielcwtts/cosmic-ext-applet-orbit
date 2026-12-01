@@ -125,22 +125,24 @@ keyboard backlight. The mouse wheel moves them too.
 volume, middle-click it to mute. Scroll over the calendar to change months.
 Esc goes back a page or closes the popup; Tab moves between buttons and
 Enter or Space presses one. Start typing in the popup to find a tile, a card
-or its settings. To open Orbit from the keyboard, add a custom shortcut in
+or its settings, or to work out a sum or convert units ("5 km mi"). To open Orbit from the keyboard, add a custom shortcut in
 COSMIC Settings that runs `cosmic-ext-applet-orbit --toggle` (Flatpak:
 `flatpak run io.github.danielhanzs.CosmicExtAppletOrbit --toggle`).
 
 **Cards:**
 
-- **Calendar** with your synced events and **Join** buttons for video calls
+- **Calendar** with your synced events and **Join** buttons for video calls,
+  as a month or the next seven days; choose which calendars show
 - **Weather** for now, the next hours and the next days, with alerts before
-  rain, snow, hail or freezing rain
-- **Notifications**, kept after their popups close, grouped by app; mute an
-  app or have one remind you again in an hour
+  rain, snow, hail or freezing rain; air quality and pollen; several places
+  to swipe through
+- **Notifications**, kept after their popups close, grouped by app, with their
+  apps' own buttons; mute an app or have one remind you again in an hour
 - **Phone** through KDE Connect: battery, ringing it, notifications
 - **Dynamic island** for what's playing, calls about to start and apps using
   your camera or microphone
 - **Sound**, **System** (with temperatures, GPU and disks), **Tasks**,
-  **Note** and **Clocks**
+  **Note** (with checklists) and **Clocks** (with alarms and named timers)
 - **Script cards**: cards drawn from what your own commands print
 - **Docker**, **Services**, **SSH**, **Open ports**, **Virtual machines** and
   **AI usage** for developers
@@ -219,8 +221,9 @@ df -P / | awk 'NR==2 { printf "{\"title\":\"Disk\",\"icon\":\"drive-harddisk-sym
 ## Privacy
 
 Only the weather goes online. [Open-Meteo](https://open-meteo.com) gets the
-place you picked, with no account. Your notifications, note and own tiles stay
-on your computer, readable only by you.
+places you picked, for their forecast and air quality, with no account. Your
+notifications, note, alarms and own tiles stay on your computer, readable only
+by you.
 
 ## Troubleshooting
 

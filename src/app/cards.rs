@@ -192,7 +192,7 @@ impl App {
                 column = column.push(error_text(err));
             }
         }
-        let card = widget::Column::new().push(head).push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0)).into();
+        let card = widget::Column::new().push(head).push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 640.0)).into();
         // Open: the month's picture over the whole card, if so set.
         if whole { self.snowing(card) } else { card }
     }
