@@ -112,7 +112,11 @@ tile to switch it. Its arrow opens more, like Wi-Fi networks or Bluetooth
 devices. You can also make tiles that run your own commands.
 
 **Sliders:** volume, screen brightness, external monitor brightness and
-keyboard backlight.
+keyboard backlight. The mouse wheel moves them too.
+
+**Mouse and keyboard:** scroll over Orbit's panel button to change the
+volume, middle-click it to mute. Scroll over the calendar to change months.
+Esc goes back a page or closes the popup.
 
 **Cards:**
 
