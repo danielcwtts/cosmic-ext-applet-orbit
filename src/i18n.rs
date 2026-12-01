@@ -344,6 +344,13 @@ strings!(
     recording_saved,
     color_picker,
     color_copied,
+    section_phone,
+    phone_not_running,
+    no_phone,
+    phone_ring,
+    phone_ping,
+    phone_send_clipboard,
+    card_phone_hint,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

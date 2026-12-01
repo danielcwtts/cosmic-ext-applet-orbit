@@ -1080,6 +1080,63 @@ impl App {
         column.into()
     }
 
+    /// KDE Connect's devices: battery, ring, ping, the clipboard sent, and
+    /// the phone's latest notifications.
+    pub(super) fn phone_view(&self) -> Element<'_, Message> {
+        let mut column = widget::Column::new().spacing(4).push(
+            widget::Row::new()
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .push(icon::from_name("phone-symbolic").size(18))
+                .push(text::heading(T.section_phone)),
+        );
+        let devices = match &self.phone {
+            None => return column.push(text::caption(T.phone_not_running)).into(),
+            Some(devices) if devices.is_empty() => return column.push(text::caption(T.no_phone)).into(),
+            Some(devices) => devices,
+        };
+        for d in devices {
+            let mut about = widget::Column::new().push(text::body(d.name.as_str())).width(Length::Fill);
+            if let Some((charge, charging)) = d.battery {
+                about = about.push(
+                    widget::Row::new()
+                        .spacing(4)
+                        .align_y(Alignment::Center)
+                        .push(icon::icon(icons::battery(f64::from(charge), charging, false)).size(14))
+                        .push(text::caption(format!("{charge}%"))),
+                );
+            }
+            let id = || d.id.clone();
+            column = column.push(
+                widget::Row::new()
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .push(icon::from_name(if d.tablet { "tablet-symbolic" } else { "phone-symbolic" }).size(24))
+                    .push(about)
+                    .push_maybe(d.ring.then(|| tip_button("audio-volume-high-symbolic", T.phone_ring, Some(Message::PhoneSend(id(), "findmyphone", "ring")))))
+                    .push_maybe(d.ping.then(|| tip_button("mail-send-symbolic", T.phone_ping, Some(Message::PhoneSend(id(), "ping", "sendPing")))))
+                    .push_maybe(d.share.then(|| tip_button("edit-paste-symbolic", T.phone_send_clipboard, Some(Message::PhoneClipboard(id()))))),
+            );
+            for n in &d.notifications {
+                let head = if n.title.is_empty() { n.app.clone() } else { format!("{} · {}", n.app, n.title) };
+                column = column.push(
+                    widget::Row::new()
+                        .spacing(6)
+                        .align_y(Alignment::Center)
+                        .push(
+                            widget::Column::new()
+                                .push(text::caption(head).wrapping(iced::widget::text::Wrapping::None))
+                                .push(text::body(n.text.as_str()).wrapping(iced::widget::text::Wrapping::None))
+                                .width(Length::Fill)
+                                .clip(true),
+                        )
+                        .push_maybe(n.dismissable.then(|| button::icon(icon::from_name("window-close-symbolic")).padding(4).on_press(Message::PhoneDismiss(n.path.clone())))),
+                );
+            }
+        }
+        column.into()
+    }
+
     /// The open to-dos, soonest first: ticked off with a click.
     pub(super) fn tasks_view(&self) -> Element<'_, Message> {
         let tasks = self.tasks.as_deref().unwrap_or_default();

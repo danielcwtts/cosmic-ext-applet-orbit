@@ -180,10 +180,12 @@ pub enum Section {
     Ports,
     /// libvirt's virtual machines.
     Vms,
+    /// Phones paired with KDE Connect.
+    Phone,
 }
 
 impl Section {
-    pub const ALL: [Section; 17] = [
+    pub const ALL: [Section; 18] = [
         Section::Status,
         Section::Controls,
         Section::Calendar,
@@ -201,6 +203,7 @@ impl Section {
         Section::Ssh,
         Section::Ports,
         Section::Vms,
+        Section::Phone,
     ];
 }
 
@@ -313,7 +316,7 @@ impl Default for Prefs {
             // The cards added later start off, there to turn on.
             sections: Section::ALL
                 .into_iter()
-                .filter(|s| !matches!(s, Section::Audio | Section::System | Section::Tasks | Section::Clocks | Section::Notes | Section::Docker | Section::Services | Section::Usage | Section::Ssh | Section::Ports | Section::Vms))
+                .filter(|s| !matches!(s, Section::Audio | Section::System | Section::Tasks | Section::Clocks | Section::Notes | Section::Docker | Section::Services | Section::Usage | Section::Ssh | Section::Ports | Section::Vms | Section::Phone))
                 .collect(),
             weather_place: None,
             weather_panel: false,
@@ -438,7 +441,7 @@ impl Prefs {
     pub fn column(&self, section: Section) -> usize {
         let own = match section {
             Section::Status | Section::Controls => 0,
-            Section::Calendar | Section::Weather | Section::Tasks | Section::Clocks | Section::Notes | Section::Services | Section::Ssh => 1,
+            Section::Calendar | Section::Weather | Section::Tasks | Section::Clocks | Section::Notes | Section::Services | Section::Ssh | Section::Phone => 1,
             Section::Notifications | Section::Island | Section::Audio | Section::System | Section::Docker | Section::Ports | Section::Vms | Section::Usage => 2,
         };
         let put = self.placement.iter().find(|(s, _)| *s == section).map(|(_, c)| *c as usize);

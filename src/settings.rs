@@ -133,6 +133,7 @@ pub enum Message {
     DeleteCustom,
     CancelCustom,
     Suggestions(Vec<Suggestion>),
+    KdeConnect(bool),
     AddSuggestion(Suggestion),
 }
 
@@ -176,6 +177,8 @@ pub struct Settings {
     custom_form: Option<Custom>,
     /// Installed launchers, offered as tiles.
     suggestions: Vec<Suggestion>,
+    /// KDE Connect there: the phone card offered.
+    kdeconnect: bool,
 }
 
 impl Settings {
@@ -239,7 +242,10 @@ impl Settings {
 
     /// The cards that are not on the popup: those to add.
     fn hidden(&self) -> Vec<Section> {
-        Section::ALL.into_iter().filter(|s| !self.prefs.sections.contains(s)).collect()
+        Section::ALL
+            .into_iter()
+            .filter(|s| !self.prefs.sections.contains(s) && (*s != Section::Phone || self.kdeconnect))
+            .collect()
     }
 
     /// How the popup opens, the cards on it and how they're laid out; the
@@ -1300,6 +1306,7 @@ impl Application for Settings {
             custom: crate::config::load_custom(),
             custom_form: None,
             suggestions: Vec::new(),
+            kdeconnect: false,
         };
         if let Some(card) = &flags.card {
             settings.open_card(card);
@@ -1316,7 +1323,8 @@ impl Application for Settings {
             Task::none()
         };
         let suggestions = Task::perform(Suggestion::installed(), |found| cosmic::Action::App(Message::Suggestions(found)));
-        (settings, Task::batch([title_task, probe_task, suggestions]))
+        let kdeconnect = Task::perform(crate::phone::installed(), |found| cosmic::Action::App(Message::KdeConnect(found)));
+        (settings, Task::batch([title_task, probe_task, suggestions, kdeconnect]))
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
@@ -1446,6 +1454,7 @@ impl Application for Settings {
             }
             Message::CancelCustom => self.custom_form = None,
             Message::Suggestions(found) => self.suggestions = found,
+            Message::KdeConnect(found) => self.kdeconnect = found,
             Message::AddSuggestion(s) => self.change_custom(move |custom, p| {
                 let id = custom.iter().map(|c| c.id).max().unwrap_or(0) + 1;
                 custom.push(Custom { id, name: s.name.to_string(), command: s.command.to_string(), icon: s.icon.to_string(), ..Default::default() });
@@ -1829,6 +1838,7 @@ fn section_hint(section: Section) -> &'static str {
         Section::Ssh => T.card_ssh_hint,
         Section::Ports => T.card_ports_hint,
         Section::Vms => T.card_vms_hint,
+        Section::Phone => T.card_phone_hint,
     }
 }
 
@@ -1856,6 +1866,7 @@ fn section_icon(section: Section) -> &'static str {
         Section::Ssh => "utilities-terminal-symbolic",
         Section::Ports => "network-wired-symbolic",
         Section::Vms => "computer-symbolic",
+        Section::Phone => "phone-symbolic",
     }
 }
 
