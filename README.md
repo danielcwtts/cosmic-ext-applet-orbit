@@ -160,6 +160,46 @@ The numbers update each time Claude Code answers.
 
 </details>
 
+<details>
+<summary><b>Script cards</b></summary>
+
+A script card shows what your own command prints, like waybar's custom
+modules or Argos. Make one under **Add cards** in the settings window: a name,
+a command (run with `sh -c`, on the host, 5 seconds at most) and how often
+to run it (every 60 seconds by default, at least 5). It runs only while the
+popup is open.
+
+Plain text becomes one row per line (up to 12). JSON gets the full card, and
+every field is optional:
+
+```json
+{
+  "title": "Disk",
+  "icon": "drive-harddisk-symbolic",
+  "text": "42 GB free",
+  "progress": 0.7,
+  "lines": [
+    { "icon": "folder-symbolic", "text": "/home", "detail": "120 GB", "command": "xdg-open ~" }
+  ],
+  "actions": [
+    { "label": "Clean", "icon": "user-trash-symbolic", "command": "rm -rf ~/.cache/thumbnails" }
+  ]
+}
+```
+
+A row's or button's `command` runs when you click it, and then the card
+reads its script again. If the script fails, the card shows its first error
+line. For example, a disk usage card:
+
+```sh
+#!/bin/sh
+# A dot for decimals, whatever the language.
+export LC_ALL=C
+df -P / | awk 'NR==2 { printf "{\"title\":\"Disk\",\"icon\":\"drive-harddisk-symbolic\",\"text\":\"%.0f GB free of %.0f GB\",\"progress\":%.2f}\n", $4/1048576, $2/1048576, $3/$2 }'
+```
+
+</details>
+
 ## Privacy
 
 Only the weather goes online. [Open-Meteo](https://open-meteo.com) gets the

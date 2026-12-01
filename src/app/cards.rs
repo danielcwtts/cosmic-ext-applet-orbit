@@ -1562,6 +1562,71 @@ impl App {
         }
         column.into()
     }
+
+    /// A script card of the user's: what its command printed, as text,
+    /// a bar, rows and buttons. None for one no longer there.
+    pub(super) fn script_view(&self, id: u32) -> Option<Element<'_, Message>> {
+        let card = self.prefs.scripts.iter().find(|c| c.id == id)?;
+        let state = self.scripts.get(&id);
+        let out = state.and_then(|s| s.out.as_ref());
+        let ok = out.and_then(|o| o.as_ref().ok());
+        let icon_name = ok.and_then(|o| o.icon.clone()).unwrap_or_else(|| "utilities-terminal-symbolic".into());
+        let title = ok.and_then(|o| o.title.clone()).unwrap_or_else(|| card.name.clone());
+        let mut column = widget::Column::new().spacing(6).push(
+            widget::Row::new()
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .push(icon::from_name(icon_name).size(18))
+                .push(text::heading(title).width(Length::Fill))
+                .push(self.refresh_button("script", state.is_some_and(|s| s.busy), Message::ScriptRun(id))),
+        );
+        match out {
+            None => {}
+            // A silent failure: said so.
+            Some(Err(err)) => column = column.push(error_text(if err.is_empty() { T.script_failed } else { err })),
+            Some(Ok(o)) => {
+                if let Some(t) = &o.text {
+                    column = column.push(text::body(t.clone()));
+                }
+                if let Some(p) = o.progress {
+                    column = column.push(widget::determinate_linear(p * self.intro()).width(Length::Fill));
+                }
+                for line in &o.lines {
+                    let row = widget::Row::new()
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .push_maybe(line.icon.as_ref().map(|i| icon::from_name(i.clone()).size(16)))
+                        .push(
+                            widget::Column::new()
+                                .push(text::body(line.text.clone()))
+                                .push_maybe(line.detail.as_ref().map(|d| text::caption(d.clone())))
+                                .width(Length::Fill),
+                        );
+                    column = column.push(match &line.command {
+                        Some(command) => Element::from(
+                            button::custom(row)
+                                .class(style::flat())
+                                .padding([4, 8])
+                                .width(Length::Fill)
+                                .on_press(Message::ScriptCommand(id, command.clone())),
+                        ),
+                        None => container(row).padding([4, 8]).into(),
+                    });
+                }
+                if !o.actions.is_empty() {
+                    let buttons = o.actions.iter().map(|a| {
+                        let mut b = button::standard(a.label.clone());
+                        if let Some(i) = &a.icon {
+                            b = b.leading_icon(icon::from_name(i.clone()));
+                        }
+                        b.on_press(Message::ScriptCommand(id, a.command.clone())).into()
+                    });
+                    column = column.push(widget::flex_row(buttons.collect()).spacing(6));
+                }
+            }
+        }
+        Some(column.into())
+    }
 }
 
 /// An icon button with its name on hover; greyed out without a message.

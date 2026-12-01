@@ -22,6 +22,7 @@ mod notifications;
 mod phone;
 mod pomodoro;
 mod sky;
+mod script;
 mod services;
 mod settings;
 mod shift;

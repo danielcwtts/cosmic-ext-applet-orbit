@@ -15,7 +15,7 @@ use cosmic::{
 
 use crate::{
     app::{Suggestion, Tile, section_name},
-    config::{Custom, SCENE_ICONS, Scene},
+    config::{Custom, SCENE_ICONS, Scene, ScriptCard},
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
     usage::{self, ClaudeStatus, CodexStatus},
@@ -143,10 +143,19 @@ pub enum Message {
     DeleteScene,
     CancelScene,
     AddScene(Scene),
+    /// The user's script cards: one opened to change (none: a new one),
+    /// its fields, kept or not.
+    EditScript(Option<u32>),
+    ScriptForm(ScriptField, String),
+    ScriptInterval(String),
+    SaveScript,
+    DeleteScript,
+    CancelScript,
 }
 
 /// One of the custom tile form's fields.
 pub type CustomField = fn(&mut Custom) -> &mut String;
+pub type ScriptField = fn(&mut ScriptCard) -> &mut String;
 
 /// Where a dragged card would go: before (or, from above, after) another
 /// one, or at the end of a column.
@@ -189,6 +198,10 @@ pub struct Settings {
     kdeconnect: bool,
     /// A scene being made or changed.
     scene_form: Option<Scene>,
+    /// The user's script cards, kept as their tiles are; one being changed
+    /// (id 0: a new one).
+    scripts: Vec<ScriptCard>,
+    script_form: Option<ScriptCard>,
 }
 
 impl Settings {
@@ -213,6 +226,23 @@ impl Settings {
         change(&mut self.custom, &mut self.prefs);
         crate::config::save_custom(&self.custom);
         self.prefs.save();
+    }
+
+    /// The user's script cards changed, with the cards shown: as `change_custom`.
+    fn change_scripts(&mut self, change: impl FnOnce(&mut Vec<ScriptCard>, &mut Prefs)) {
+        self.scripts = crate::config::load_scripts();
+        self.prefs = Prefs::load_shared();
+        change(&mut self.scripts, &mut self.prefs);
+        crate::config::save_scripts(&self.scripts);
+        self.prefs.save();
+    }
+
+    /// A card's name: a script card's own, given by the user.
+    fn card_name(&self, section: Section) -> String {
+        match section {
+            Section::Script(id) => self.scripts.iter().find(|c| c.id == id).map_or(String::new(), |c| c.name.clone()),
+            _ => section_name(section).to_string(),
+        }
     }
 
     fn scroll_top(&self) -> app::Task<Message> {
@@ -281,14 +311,16 @@ impl Settings {
         let drag_hint = if p.columns() > 1 { T.cards_drag_hint } else { T.cards_drag_hint_one };
         let mut page = vec![opens.into(), layout.into(), text::caption(drag_hint).into(), self.layout_preview()];
         // The hidden ones by name, the first few: what the page has to add.
+        // Always there: script cards are made on it.
         let hidden = self.hidden();
-        if !hidden.is_empty() {
-            let mut names: Vec<&str> = hidden.iter().take(3).map(|s| section_name(*s)).collect();
-            if hidden.len() > 3 {
-                names.push("…");
-            }
-            page.push(settings::section().add(go_next(T.add_cards, Some(names.join(", ")), "list-add-symbolic", Sub::AddCards)).into());
+        let mut names: Vec<&str> = hidden.iter().take(3).map(|s| section_name(*s)).collect();
+        if hidden.len() > 3 {
+            names.push("…");
         }
+        if names.is_empty() {
+            names.push(T.script_cards);
+        }
+        page.push(settings::section().add(go_next(T.add_cards, Some(names.join(", ")), "list-add-symbolic", Sub::AddCards)).into());
         settings::view_column(page).into()
     }
 
@@ -584,7 +616,75 @@ impl Settings {
                 sections.push(group.into());
             }
         }
+        sections.push(self.script_cards());
         sections
+    }
+
+    /// The user's script cards: each to change or (hidden) to add, a new
+    /// one, and what their commands may print.
+    fn script_cards(&self) -> Element<'_, Message> {
+        let example = r#"{ "title": "Disk", "icon": "drive-harddisk-symbolic", "text": "42 GB free",
+  "progress": 0.7,
+  "lines": [ { "icon": "folder-symbolic", "text": "/home", "detail": "120 GB",
+               "command": "xdg-open ~" } ],
+  "actions": [ { "label": "Clean", "icon": "user-trash-symbolic",
+                 "command": "rm -rf ~/.cache/thumbnails" } ] }"#;
+        let mut section = settings::section()
+            .title(T.script_cards)
+            .add(text::caption(T.script_cards_hint))
+            .add(text::caption(example).font(cosmic::font::mono()));
+        if let Some(form) = &self.script_form {
+            let field = |label: &'static str, hint: &'static str, value: String, on_input: Box<dyn Fn(String) -> Message>| {
+                widget::Column::new().spacing(4).push(text::body(label)).push(widget::text_input(hint, value).on_input(on_input))
+            };
+            let ready = !form.name.trim().is_empty() && !form.command.trim().is_empty();
+            let mut buttons = widget::Row::new().spacing(8).push(widget::space().width(Length::Fill));
+            if form.id != 0 {
+                buttons = buttons.push(button::destructive(T.delete).on_press(Message::DeleteScript));
+            }
+            buttons = buttons
+                .push(button::standard(T.cancel).on_press(Message::CancelScript))
+                .push(button::suggested(T.save).on_press_maybe(ready.then_some(Message::SaveScript)));
+            return section
+                .add(field(T.name, "", form.name.clone(), Box::new(|v| Message::ScriptForm(|c| &mut c.name, v))))
+                .add(field(T.command, "~/bin/disk-card.sh", form.command.clone(), Box::new(|v| Message::ScriptForm(|c| &mut c.command, v))))
+                .add(field(T.script_interval, "60", form.interval_secs.to_string(), Box::new(Message::ScriptInterval)))
+                .add(buttons)
+                .into();
+        }
+        for c in &self.scripts {
+            let shown = self.prefs.sections.contains(&Section::Script(c.id));
+            section = section.add(
+                widget::Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(
+                        button::custom(
+                            widget::Row::new()
+                                .spacing(10)
+                                .align_y(Alignment::Center)
+                                .push(icon::from_name("utilities-terminal-symbolic").size(18))
+                                .push(
+                                    widget::Column::new()
+                                        .push(text::body(c.name.as_str()))
+                                        .push(text::caption(c.command.as_str()).wrapping(iced::widget::text::Wrapping::None))
+                                        .width(Length::Fill),
+                                )
+                                .push(icon::from_name("edit-symbolic").size(16)),
+                        )
+                        .class(cosmic::theme::Button::MenuItem)
+                        .padding([6, 8])
+                        .width(Length::Fill)
+                        .on_press(Message::EditScript(Some(c.id))),
+                    )
+                    .push_maybe(
+                        (!shown).then(|| button::standard(T.add).leading_icon(icon::from_name("list-add-symbolic")).on_press(show(Section::Script(c.id), true))),
+                    ),
+            );
+        }
+        section
+            .add(button::standard(T.new_script_card).leading_icon(icon::from_name("list-add-symbolic")).on_press(Message::EditScript(None)))
+            .into()
     }
 
     /// The popup's cards in their columns, roughly as tall as they are: on
@@ -643,18 +743,23 @@ impl Settings {
             .align_y(Alignment::Center)
             .push(icon::from_name(section_icon(section)).size(16))
             .push(
-                widget::container(text::body(section_name(section)).wrapping(iced::widget::text::Wrapping::None))
+                widget::container(text::body(self.card_name(section)).wrapping(iced::widget::text::Wrapping::None))
                     .width(Length::Fill)
                     .clip(true),
             );
-        let name: Element<'_, Message> = if has_settings(section) {
+        // A script card's settings: its form, where they're made.
+        let open = match section {
+            Section::Script(id) => Some(Message::EditScript(Some(id))),
+            _ => has_settings(section).then_some(Message::Sub(Some(Sub::Card(section)))),
+        };
+        let name: Element<'_, Message> = if let Some(open) = open {
             let name = name.push(icon::from_name("go-next-symbolic").size(16));
             tip(
                 button::custom(name)
                     .class(cosmic::theme::Button::Text)
                     .padding([6, 8])
                     .width(Length::Fill)
-                    .on_press(Message::Sub(Some(Sub::Card(section)))),
+                    .on_press(open),
                 T.card_settings,
                 widget::tooltip::Position::Top,
             )
@@ -1500,6 +1605,8 @@ impl Application for Settings {
             tile_over: None,
             custom: crate::config::load_custom(),
             custom_form: None,
+            scripts: crate::config::load_scripts(),
+            script_form: None,
             suggestions: Vec::new(),
             kdeconnect: false,
             scene_form: None,
@@ -1566,6 +1673,7 @@ impl Application for Settings {
                 self.prefs = Prefs::load_shared();
                 self.prefs.custom = custom;
                 self.custom = crate::config::load_custom();
+                self.scripts = crate::config::load_scripts();
             }
             Message::TileDragStart(i) => {
                 self.tile_drag = Some(i);
@@ -1649,6 +1757,52 @@ impl Application for Settings {
                 }
             }
             Message::CancelCustom => self.custom_form = None,
+            // Opened where cards are added, from wherever.
+            Message::EditScript(id) => {
+                self.scripts = crate::config::load_scripts();
+                self.script_form = Some(id.and_then(|id| self.scripts.iter().find(|c| c.id == id).cloned()).unwrap_or_default());
+                if self.sub != Some(Sub::AddCards) {
+                    self.sub = Some(Sub::AddCards);
+                    self.drag = None;
+                    self.drag_over = None;
+                }
+            }
+            Message::ScriptForm(field, value) => {
+                if let Some(form) = self.script_form.as_mut() {
+                    *field(form) = value;
+                }
+            }
+            Message::ScriptInterval(value) => {
+                if let Some(form) = self.script_form.as_mut() {
+                    // Digits only; at least five seconds when used (see `ScriptCard::every`).
+                    let digits: String = value.chars().filter(char::is_ascii_digit).take(5).collect();
+                    form.interval_secs = digits.parse().unwrap_or(0);
+                }
+            }
+            Message::SaveScript => {
+                if let Some(mut form) = self.script_form.take().filter(|f| !f.name.trim().is_empty() && !f.command.trim().is_empty()) {
+                    form.interval_secs = form.interval_secs.max(5);
+                    self.change_scripts(move |scripts, p| match scripts.iter_mut().find(|c| c.id == form.id && form.id != 0) {
+                        Some(c) => *c = form,
+                        None => {
+                            let mut form = form;
+                            form.id = scripts.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+                            p.sections.push(Section::Script(form.id));
+                            scripts.push(form);
+                        }
+                    });
+                }
+            }
+            Message::DeleteScript => {
+                if let Some(form) = self.script_form.take() {
+                    self.change_scripts(move |scripts, p| {
+                        scripts.retain(|c| c.id != form.id);
+                        p.sections.retain(|s| *s != Section::Script(form.id));
+                        p.placement.retain(|(s, _)| *s != Section::Script(form.id));
+                    });
+                }
+            }
+            Message::CancelScript => self.script_form = None,
             Message::Suggestions(found) => self.suggestions = found,
             Message::KdeConnect(found) => self.kdeconnect = found,
             Message::AddSuggestion(s) => self.change_custom(move |custom, p| {
@@ -2098,6 +2252,7 @@ fn section_hint(section: Section) -> &'static str {
         Section::Ports => T.card_ports_hint,
         Section::Vms => T.card_vms_hint,
         Section::Phone => T.card_phone_hint,
+        Section::Script(_) => T.script_cards_hint,
     }
 }
 
@@ -2126,6 +2281,7 @@ fn section_icon(section: Section) -> &'static str {
         Section::Ports => "network-wired-symbolic",
         Section::Vms => "computer-symbolic",
         Section::Phone => "phone-symbolic",
+        Section::Script(_) => "utilities-terminal-symbolic",
     }
 }
 
