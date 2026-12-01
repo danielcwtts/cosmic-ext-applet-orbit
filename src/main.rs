@@ -3,6 +3,7 @@
 mod agent;
 mod app;
 mod audio;
+mod autoscene;
 mod bus;
 mod calendar;
 mod capture;

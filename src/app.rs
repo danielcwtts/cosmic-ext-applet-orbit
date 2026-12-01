@@ -392,6 +392,8 @@ pub struct App {
     events_read: Option<(civil::Date, Instant)>,
     /// Today's meetings told of as they started: start and title.
     meetings_told: HashSet<(civil::Time, String)>,
+    /// Scenes' triggers: what has fired, while running.
+    scene_watch: crate::autoscene::Watch,
     /// A slider being dragged: refreshes don't move it meanwhile.
     adjusting: Option<Instant>,
     /// A touchpad's scrolling, short of a whole notch.
@@ -1874,7 +1876,35 @@ impl App {
 
     /// The next meeting wanted, on the panel or as it starts.
     fn meeting_wanted(&self) -> bool {
-        self.prefs.meeting_panel || self.prefs.meeting_notify
+        self.prefs.meeting_panel || self.prefs.meeting_notify || self.scene_wants(crate::config::Trigger::MeetingStarts)
+    }
+
+    fn scene_wants(&self, trigger: crate::config::Trigger) -> bool {
+        self.prefs.scenes.iter().any(|s| s.triggers.contains(&trigger))
+    }
+
+    /// Scenes whose time or battery level just came.
+    fn scenes_by_time(&mut self) -> app::Task<Message> {
+        let battery = self.battery.as_ref().map(|b| (b.percent, b.charging));
+        let on = self.scene_watch.tick(&self.prefs.scenes, Zoned::now().datetime(), battery);
+        self.scenes_on(on)
+    }
+
+    /// Scenes switched on by themselves: set as by a click, with a word on
+    /// why things changed. Not in a preview: it'd change the user's system.
+    fn scenes_on(&mut self, ids: Vec<u32>) -> app::Task<Message> {
+        if preview().is_some() {
+            return Task::none();
+        }
+        let scenes: Vec<_> = ids.iter().filter_map(|id| self.prefs.scenes.iter().find(|s| s.id == *id).cloned()).collect();
+        let tasks: Vec<_> = scenes
+            .into_iter()
+            .flat_map(|s| {
+                let told = fire(desktop::notify(T.scene_on.to_string(), s.name.clone()));
+                [self.apply_scene(s), told]
+            })
+            .collect();
+        Task::batch(tasks)
     }
 
     /// Today's meeting starting soon or just begun, and its minutes to go
@@ -1890,15 +1920,20 @@ impl App {
         calendar::next_meeting(self.today.as_deref()?, now, ahead).map(|(e, m)| (e.clone(), m))
     }
 
-    /// A notification for each meeting just begun, once.
+    /// A notification for each meeting just begun, once; the scenes a
+    /// meeting switches on.
     fn meeting_started(&mut self) -> app::Task<Message> {
-        if !self.prefs.meeting_notify || private() {
+        let wanted = self.prefs.meeting_notify || self.scene_wants(crate::config::Trigger::MeetingStarts);
+        if !wanted || private() {
             return Task::none();
         }
         let now = self.now.time();
         let told = &mut self.meetings_told;
         let begun: Vec<_> = (self.today.iter().flatten())
             .filter(|e| e.coming(now, 0) == Some(0) && told.insert((e.start.unwrap_or_default(), e.summary.clone())))
+            .collect();
+        let on = if begun.is_empty() { Vec::new() } else { crate::autoscene::with(&self.prefs.scenes, crate::config::Trigger::MeetingStarts) };
+        let notes: Vec<_> = (begun.into_iter().filter(|_| self.prefs.meeting_notify))
             .map(|e| {
                 let mut body = meeting_details(e);
                 // No action to join it by: where it is, to know it's a call.
@@ -1908,7 +1943,8 @@ impl App {
                 fire(desktop::notify(e.summary.clone(), body))
             })
             .collect();
-        Task::batch(begun)
+        let scenes = self.scenes_on(on);
+        Task::batch(notes.into_iter().chain([scenes]))
     }
 
     /// The columns set, as many as the screen has room for (and a side
@@ -2385,6 +2421,7 @@ impl cosmic::Application for App {
             audio_dirty: false,
             events_read: None,
             meetings_told: HashSet::new(),
+            scene_watch: Default::default(),
             password: None,
             remember: true,
             screen: (1920, 1080),
@@ -3108,6 +3145,7 @@ impl cosmic::Application for App {
                         tasks.push(run(async { Message::Sensors(system::sensors().await) }));
                     }
                 }
+                tasks.push(self.scenes_by_time());
                 tasks.push(self.tick());
                 return Task::batch(tasks);
             }
@@ -3232,6 +3270,8 @@ impl cosmic::Application for App {
             Message::Camera(apps) => {
                 self.camera_checking = false;
                 self.camera = apps;
+                let on = self.scene_watch.camera(&self.prefs.scenes, !self.camera.is_empty());
+                return self.scenes_on(on);
             }
             Message::TileClick(tile) => {
                 self.tapped = Some((tile, Instant::now()));
