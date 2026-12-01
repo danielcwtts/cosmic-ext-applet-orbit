@@ -330,3 +330,4 @@ shortcut-command = Orbit-ті пернетақтадан ашу
 shortcut-hint = COSMIC баптауларында осы команданы іске қосатын өз пернелер тіркесіміңізді қосыңыз. Қалқымалы терезеде Tab батырмалар арасында ауысады, Enter біреуін басады, Esc артқа қайтады.
 open-shortcuts = Пернелер тіркесімдері…
 phone-send-files = Send files
+open-folder = Open folder

@@ -330,3 +330,4 @@ shortcut-command = Apri Orbit dalla tastiera
 shortcut-hint = Nelle Impostazioni di COSMIC, aggiungi una scorciatoia personalizzata che esegua questo comando. Nella finestra a comparsa, Tab si sposta tra i pulsanti, Enter ne preme uno, Esc torna indietro.
 open-shortcuts = Scorciatoie…
 phone-send-files = Send files
+open-folder = Open folder

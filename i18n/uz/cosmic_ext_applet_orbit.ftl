@@ -330,3 +330,4 @@ shortcut-command = Orbitni klaviaturadan ochish
 shortcut-hint = COSMIC sozlamalarida ushbu buyruqni ishga tushiradigan maxsus tezkor tugma qoʻshing. Qalqib chiquvchi oynada Tab tugmalar orasida oʻtadi, Enter tugmani bosadi, Esc orqaga qaytaradi.
 open-shortcuts = Tezkor tugmalar…
 phone-send-files = Send files
+open-folder = Open folder

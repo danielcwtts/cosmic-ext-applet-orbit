@@ -330,3 +330,4 @@ shortcut-command = Avaa Orbit näppäimistöltä
 shortcut-hint = Lisää COSMIC-asetuksissa oma pikanäppäin, joka suorittaa tämän komennon. Ponnahdusikkunassa Tab siirtää painikkeiden välillä, Enter painaa painiketta, Esc palaa takaisin.
 open-shortcuts = Pikanäppäimet…
 phone-send-files = Send files
+open-folder = Open folder

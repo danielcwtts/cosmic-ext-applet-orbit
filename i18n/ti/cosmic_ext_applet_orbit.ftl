@@ -330,3 +330,4 @@ shortcut-command = Orbit ካብ ኪቦርድ ክፈት
 shortcut-hint = ኣብ ቅጥዕታት COSMIC፣ ነዚ ትእዛዝ ዘካይድ ብሕታዊ ሓጺር መንገዲ ወስኽ። ኣብ ፖፕኣፕ፣ Tab ኣብ መንጎ መጠወቒታት የንቀሳቕስ፣ Enter ሓደ ይጠውቕ፣ Esc ንድሕሪት ይምለስ።
 open-shortcuts = ሓጺር መንገድታት…
 phone-send-files = Send files
+open-folder = Open folder

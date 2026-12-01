@@ -14,24 +14,25 @@ pub async fn recorder() -> bool {
     crate::host::output("sh", &["-c", &script], 5).await.is_ok()
 }
 
-/// Into the videos folder, as $1. Exec'd, so signals reach the recorder.
-/// The portal asks which screen.
+/// Into the videos folder, as $1, its path told first. Exec'd, so signals
+/// reach the recorder. The portal asks which screen.
 const RECORD: &str = r#"dir=$(xdg-user-dir VIDEOS 2>/dev/null); [ -n "$dir" ] || dir="$HOME/Videos"
 mkdir -p "$dir" || exit 1
 file="$dir/$1"
+printf '%s\n' "$file"
 if command -v gpu-screen-recorder >/dev/null; then set -- gpu-screen-recorder
 else set -- flatpak run --command=gpu-screen-recorder com.dec05eba.gpu_screen_recorder; fi
 exec "$@" -w portal -f 60 -a default_output -v no -o "$file""#;
 
 /// Records to `name` in the videos folder until `stop` is sent (or
-/// dropped). Ok once saved; what went wrong if it ended by itself (the
-/// portal's dialog cancelled, an error).
-pub async fn record(name: String, stop: tokio::sync::oneshot::Receiver<()>) -> Result<(), String> {
+/// dropped). Its path once saved; what went wrong if it ended by itself
+/// (the portal's dialog cancelled, an error).
+pub async fn record(name: String, stop: tokio::sync::oneshot::Receiver<()>) -> Result<String, String> {
     let mut command = crate::host::command("sh");
     command
         .args(["-c", RECORD, "sh", &name])
         .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         // Its own group, so SIGINT reaches whatever flatpak puts between.
         .process_group(0);
@@ -59,7 +60,7 @@ pub async fn record(name: String, stop: tokio::sync::oneshot::Receiver<()>) -> R
         unsafe { libc::kill(-(pid as i32), libc::SIGINT) };
     }
     match output.await {
-        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or(&name).to_string()),
         out => Err(failure(out)),
     }
 }

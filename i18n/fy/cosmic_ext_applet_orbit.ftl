@@ -330,3 +330,4 @@ shortcut-command = Orbit iepenje fanút it toetseboerd
 shortcut-hint = Foegje yn de COSMIC-ynstellingen in eigen fluchtoets ta dy't dit kommando útfiert. Yn it pop-upfinster giet Tab tusken knoppen, Enter drukt ien yn, Esc giet werom.
 open-shortcuts = Fluchtoetsen…
 phone-send-files = Send files
+open-folder = Open folder

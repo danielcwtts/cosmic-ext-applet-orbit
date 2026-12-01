@@ -330,3 +330,4 @@ shortcut-command = Fosgail Orbit on mheur-chlàr
 shortcut-hint = Ann an Roghainnean COSMIC, cuir ris ath-ghoirid ghnàthaichte a ruitheas an àithne seo. Sa phriob-uinneag, gluaisidh Tab eadar putanan, brùthaidh Enter fear, is thèid Esc air ais.
 open-shortcuts = Ath-ghoiridean…
 phone-send-files = Send files
+open-folder = Open folder

@@ -330,3 +330,4 @@ shortcut-command = Malfermi Orbit per la klavaro
 shortcut-hint = En la Agordoj de COSMIC, aldonu propran klavkombinon, kiu rulas ĉi tiun komandon. En la ŝprucfenestro, Tab moviĝas inter butonoj, Enter premas unu, Esc reiras.
 open-shortcuts = Klavkombinoj…
 phone-send-files = Send files
+open-folder = Open folder

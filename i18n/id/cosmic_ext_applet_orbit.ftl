@@ -330,3 +330,4 @@ shortcut-command = Buka Orbit dari papan ketik
 shortcut-hint = Di Pengaturan COSMIC, tambahkan pintasan khusus yang menjalankan perintah ini. Di popup, Tab berpindah antar tombol, Enter menekan tombol, Esc kembali.
 open-shortcuts = Pintasan…
 phone-send-files = Send files
+open-folder = Open folder

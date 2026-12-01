@@ -330,3 +330,4 @@ shortcut-command = કીબોર્ડથી Orbit ખોલો
 shortcut-hint = COSMIC સેટિંગ્સમાં, આ કમાન્ડ ચલાવતો કસ્ટમ શૉર્ટકટ ઉમેરો. પૉપઅપમાં, Tab બટનો વચ્ચે ખસે છે, Enter એક દબાવે છે, Esc પાછું જાય છે.
 open-shortcuts = શૉર્ટકટ્સ…
 phone-send-files = Send files
+open-folder = Open folder

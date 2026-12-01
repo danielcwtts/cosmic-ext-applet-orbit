@@ -330,3 +330,4 @@ shortcut-command = Open Orbit from the keyboard
 shortcut-hint = In COSMIC Settings, add a custom shortcut that runs this command. In the popup, Tab moves between buttons, Enter presses one, Esc goes back.
 open-shortcuts = Shortcuts…
 phone-send-files = Send files
+open-folder = Open folder

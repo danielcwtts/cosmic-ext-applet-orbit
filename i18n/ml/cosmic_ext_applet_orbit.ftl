@@ -330,3 +330,4 @@ shortcut-command = കീബോർഡിൽ നിന്ന് Orbit തുറ�
 shortcut-hint = COSMIC ക്രമീകരണങ്ങളിൽ, ഈ കമാൻഡ് പ്രവർത്തിപ്പിക്കുന്ന ഒരു ഇഷ്ടാനുസൃത കുറുക്കുവഴി ചേർക്കുക. പോപ്പ്അപ്പിൽ, Tab ബട്ടണുകൾക്കിടയിൽ നീങ്ങുന്നു, Enter ഒന്ന് അമർത്തുന്നു, Esc തിരികെ പോകുന്നു.
 open-shortcuts = കുറുക്കുവഴികൾ…
 phone-send-files = Send files
+open-folder = Open folder

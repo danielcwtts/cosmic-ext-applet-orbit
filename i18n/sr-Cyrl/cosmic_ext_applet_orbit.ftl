@@ -330,3 +330,4 @@ shortcut-command = Отвори Orbit са тастатуре
 shortcut-hint = У COSMIC подешавањима додајте прилагођену пречицу која покреће ову наредбу. У искачућем прозору Tab прелази између дугмади, Enter притиска једно, Esc враћа назад.
 open-shortcuts = Пречице…
 phone-send-files = Send files
+open-folder = Open folder

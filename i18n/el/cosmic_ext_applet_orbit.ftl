@@ -330,3 +330,4 @@ shortcut-command = Άνοιγμα του Orbit από το πληκτρολόγ�
 shortcut-hint = Στις Ρυθμίσεις COSMIC, προσθέστε μια προσαρμοσμένη συντόμευση που εκτελεί αυτήν την εντολή. Στο αναδυόμενο παράθυρο, το Tab μετακινεί ανάμεσα στα κουμπιά, το Enter πατά ένα, το Esc πηγαίνει πίσω.
 open-shortcuts = Συντομεύσεις…
 phone-send-files = Send files
+open-folder = Open folder

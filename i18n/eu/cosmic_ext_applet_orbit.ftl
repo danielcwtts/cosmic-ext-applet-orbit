@@ -330,3 +330,4 @@ shortcut-command = Ireki Orbit teklatutik
 shortcut-hint = COSMIC ezarpenetan, gehitu komando hau exekutatzen duen laster-tekla pertsonalizatu bat. Leiho gainerakorrean, Tab-ek botoien artean mugitzen du, Enter-ek bat sakatzen du, eta Esc-ek atzera egiten du.
 open-shortcuts = Laster-teklak…
 phone-send-files = Send files
+open-folder = Open folder

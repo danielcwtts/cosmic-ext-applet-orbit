@@ -330,3 +330,4 @@ shortcut-command = ᱠᱤᱵᱚᱰ ᱠᱷᱚᱱ Orbit ᱠᱷᱩᱞᱟᱹᱭ ᱢ�
 shortcut-hint = COSMIC ᱥᱟᱡᱟᱣ ᱨᱮ, ᱱᱚᱶᱟ ᱠᱚᱢᱟᱸᱰ ᱪᱟᱞᱟᱣ ᱠᱟᱱ ᱢᱤᱫᱴᱟᱹᱝ ᱱᱤᱡᱮᱨᱟᱜ ᱥᱚᱨᱴᱠᱟᱴ ᱥᱮᱞᱮᱫ ᱢᱮ᱾ ᱯᱚᱯᱟᱯ ᱨᱮ, Tab ᱵᱩᱛᱟᱹᱢ ᱠᱚ ᱛᱟᱞᱟ ᱨᱮ ᱥᱟᱦᱟᱣᱚᱜᱼᱟ, Enter ᱢᱤᱫᱴᱟᱹᱝ ᱚᱛᱚᱭᱟ, Esc ᱛᱟᱭᱚᱢ ᱨᱩᱣᱟᱹᱲᱚᱜᱼᱟ᱾
 open-shortcuts = ᱥᱚᱨᱴᱠᱟᱴ ᱠᱚ…
 phone-send-files = Send files
+open-folder = Open folder

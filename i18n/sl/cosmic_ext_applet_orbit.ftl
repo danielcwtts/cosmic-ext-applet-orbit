@@ -330,3 +330,4 @@ shortcut-command = Odpri Orbit s tipkovnico
 shortcut-hint = V nastavitvah COSMIC dodajte bližnjico po meri, ki zažene ta ukaz. V pojavnem oknu se s Tab premikate med gumbi, Enter pritisne gumb, Esc gre nazaj.
 open-shortcuts = Bližnjice…
 phone-send-files = Send files
+open-folder = Open folder

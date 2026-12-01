@@ -330,3 +330,4 @@ shortcut-command = Opna Orbit af lyklaborðinu
 shortcut-hint = Í COSMIC-stillingum skaltu bæta við sérsniðnum flýtilykli sem keyrir þessa skipun. Í sprettiglugganum færir Tab á milli hnappa, Enter ýtir á einn, Esc fer til baka.
 open-shortcuts = Flýtilyklar…
 phone-send-files = Send files
+open-folder = Open folder

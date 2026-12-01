@@ -330,3 +330,4 @@ shortcut-command = Відкрити Orbit з клавіатури
 shortcut-hint = У налаштуваннях COSMIC додайте власне скорочення, яке виконує цю команду. У спливному вікні Tab переходить між кнопками, Enter натискає кнопку, Esc повертає назад.
 open-shortcuts = Скорочення…
 phone-send-files = Send files
+open-folder = Open folder

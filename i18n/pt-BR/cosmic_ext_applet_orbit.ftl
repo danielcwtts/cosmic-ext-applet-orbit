@@ -330,3 +330,4 @@ shortcut-command = Abrir o Orbit pelo teclado
 shortcut-hint = Nas Configurações do COSMIC, adicione um atalho personalizado que execute este comando. Na janela pop-up, Tab move entre os botões, Enter pressiona um e Esc volta.
 open-shortcuts = Atalhos…
 phone-send-files = Send files
+open-folder = Open folder

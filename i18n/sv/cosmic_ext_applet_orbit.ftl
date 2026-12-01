@@ -330,3 +330,4 @@ shortcut-command = Öppna Orbit från tangentbordet
 shortcut-hint = Lägg till ett anpassat kortkommando i COSMIC-inställningar som kör detta kommando. I popupfönstret flyttar Tab mellan knappar, Enter trycker på en och Esc går tillbaka.
 open-shortcuts = Kortkommandon…
 phone-send-files = Send files
+open-folder = Open folder

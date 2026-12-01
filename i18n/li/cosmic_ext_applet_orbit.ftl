@@ -330,3 +330,4 @@ shortcut-command = Orbit aope vanaaf 't toetsebord
 shortcut-hint = Doog in de COSMIC-instellinge 'n eige sneltoets bie die dit commando oetveurt. In 't pop-upvenster geit Tab tösse knoppe, Enter drök eine in, Esc geit trök.
 open-shortcuts = Sneltoetse…
 phone-send-files = Send files
+open-folder = Open folder

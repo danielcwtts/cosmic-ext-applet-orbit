@@ -330,3 +330,4 @@ shortcut-command = キーボードから Orbit を開く
 shortcut-hint = COSMIC 設定で、このコマンドを実行するカスタムショートカットを追加してください。ポップアップでは Tab でボタン間を移動、Enter で押す、Esc で戻ります。
 open-shortcuts = ショートカット…
 phone-send-files = Send files
+open-folder = Open folder

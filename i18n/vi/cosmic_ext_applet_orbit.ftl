@@ -330,3 +330,4 @@ shortcut-command = Mở Orbit bằng bàn phím
 shortcut-hint = Trong Cài đặt COSMIC, hãy thêm một phím tắt tùy chỉnh chạy lệnh này. Trong cửa sổ bật lên, Tab chuyển giữa các nút, Enter nhấn một nút, Esc quay lại.
 open-shortcuts = Phím tắt…
 phone-send-files = Send files
+open-folder = Open folder

@@ -330,3 +330,4 @@ shortcut-command = Orbit-ის გახსნა კლავიატურ�
 shortcut-hint = COSMIC-ის პარამეტრებში დაამატეთ მორგებული მალსახმობი, რომელიც ამ ბრძანებას გაუშვებს. ამომხტარ ფანჯარაში Tab ღილაკებს შორის გადადის, Enter ღილაკს აჭერს, Esc უკან ბრუნდება.
 open-shortcuts = მალსახმობები…
 phone-send-files = Send files
+open-folder = Open folder

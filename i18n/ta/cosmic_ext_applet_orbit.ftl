@@ -330,3 +330,4 @@ shortcut-command = விசைப்பலகையிலிருந்து 
 shortcut-hint = COSMIC அமைப்புகளில், இந்தக் கட்டளையை இயக்கும் தனிப்பயன் குறுக்குவழியைச் சேர்க்கவும். மேல்தோன்று சாளரத்தில், Tab பொத்தான்களுக்கிடையே நகரும், Enter ஒன்றை அழுத்தும், Esc பின்செல்லும்.
 open-shortcuts = குறுக்குவழிகள்…
 phone-send-files = Send files
+open-folder = Open folder

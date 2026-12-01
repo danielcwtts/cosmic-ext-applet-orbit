@@ -330,3 +330,4 @@ shortcut-command = Aperter Orbit per li tastatura
 shortcut-hint = In Parametres de COSMIC, adjunte un personal rapid-clave quel executa ti comande. In li fenestre emergent, Tab move inter butones, Enter presse un, Esc retorna.
 open-shortcuts = Rapid-claves…
 phone-send-files = Send files
+open-folder = Open folder

@@ -330,3 +330,4 @@ shortcut-command = Az Orbit megnyitása billentyűzetről
 shortcut-hint = A COSMIC Beállításokban adj hozzá egy egyéni billentyűparancsot, amely ezt a parancsot futtatja. A felugró ablakban a Tab a gombok között lép, az Enter megnyomja, az Esc visszalép.
 open-shortcuts = Billentyűparancsok…
 phone-send-files = Send files
+open-folder = Open folder

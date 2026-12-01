@@ -330,3 +330,4 @@ shortcut-command = Otevřít Orbit z klávesnice
 shortcut-hint = V Nastavení COSMIC přidejte vlastní zkratku, která spouští tento příkaz. Ve vyskakovacím okně Tab přechází mezi tlačítky, Enter tlačítko stiskne, Esc vrací zpět.
 open-shortcuts = Zkratky…
 phone-send-files = Send files
+open-folder = Open folder
