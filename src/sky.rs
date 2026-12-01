@@ -31,7 +31,7 @@ pub struct Backdrop {
 
 /// `c` at `a` of its opacity. Kept within 0 to 1: the software renderer
 /// panics on a color outside it.
-fn faded(c: Color, a: f32) -> Color {
+pub fn faded(c: Color, a: f32) -> Color {
     Color { a: (c.a * a).clamp(0.0, 1.0), ..c }
 }
 
@@ -44,7 +44,7 @@ fn hash(i: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-fn stroke(color: Color, width: f32) -> Stroke<'static> {
+pub fn stroke(color: Color, width: f32) -> Stroke<'static> {
     Stroke::default().with_color(color).with_width(width).with_line_cap(LineCap::Round)
 }
 
