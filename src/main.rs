@@ -31,6 +31,7 @@ mod tasks;
 mod updates;
 mod usage;
 mod weather;
+mod weather_alerts;
 mod workspaces;
 
 pub const APP_ID: &str = "io.github.danielhanzs.CosmicExtAppletOrbit";

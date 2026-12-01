@@ -327,6 +327,13 @@ strings!(
     cards_general,
     cards_system,
     no_more_events,
+    weather_alerts,
+    weather_alert_rain,
+    weather_alert_light_rain,
+    weather_alert_heavy_rain,
+    weather_alert_snow,
+    weather_alert_hail,
+    weather_alert_ice,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

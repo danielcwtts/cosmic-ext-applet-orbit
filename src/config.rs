@@ -274,6 +274,8 @@ pub struct Prefs {
     /// Temperatures to a tenth of a degree.
     pub weather_decimals: bool,
     pub weather_details: Vec<Detail>,
+    /// Rain about to start, hail and ice ahead, as notifications.
+    pub weather_alerts: bool,
     /// The cards moving for a while after the popup opens: the weather's
     /// icons and backdrop, bars growing in, what marks now glowing.
     pub animate: bool,
@@ -331,6 +333,7 @@ impl Default for Prefs {
             weather_now_dot: true,
             weather_decimals: false,
             weather_details: vec![Detail::FeelsLike, Detail::Wind],
+            weather_alerts: true,
             animate: true,
             notifications_open: true,
             columns: None,
