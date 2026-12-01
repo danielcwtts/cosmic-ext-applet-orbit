@@ -1333,7 +1333,8 @@ impl App {
             let level = m.level as f32 / m.max as f32;
             let display = m.display;
             let slider = widget::slider(0.0..=1.0, level, move |v| Message::MonitorLevel(display, v)).step(0.01_f32).on_release(Message::Released);
-            let slider = wheeled(slider.into(), level, 0.0, 0.05, move |v| Message::MonitorLevel(display, v));
+            // Finer on a monitor: 2% a notch.
+            let slider = wheeled(slider.into(), level, 0.0, 0.02, move |v| Message::MonitorLevel(display, v));
             let row = line("video-display-symbolic", None, slider, level, None);
             column = column.push(widget::tooltip(row, text::caption(m.name.clone()), widget::tooltip::Position::Top));
         }
