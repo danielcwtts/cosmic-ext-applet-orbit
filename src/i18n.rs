@@ -327,6 +327,11 @@ strings!(
     cards_general,
     cards_system,
     no_more_events,
+    screen_recording,
+    recording_file,
+    recording_saved,
+    color_picker,
+    color_copied,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

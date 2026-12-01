@@ -20,6 +20,7 @@ use crate::{
     agent,
     audio::{self, Audio},
     calendar::{self, Event},
+    capture,
     config::{BarLabel, DARK, DND, Detail, HourStyle, Layout, Measure, PanelIcons, Prefs, Section},
     icons,
     desktop,
@@ -87,12 +88,14 @@ pub enum Tile {
     GameMode,
     Displays,
     Drives,
+    Record,
+    ColorPicker,
     /// The user's own, by its id.
     Custom(u32),
 }
 
 impl Tile {
-    pub const ALL: [Tile; 24] = [
+    pub const ALL: [Tile; 26] = [
         Tile::Wifi,
         Tile::Bluetooth,
         Tile::Vpn,
@@ -117,6 +120,8 @@ impl Tile {
         Tile::GameMode,
         Tile::Displays,
         Tile::Drives,
+        Tile::Record,
+        Tile::ColorPicker,
     ];
 
     /// Shown at first, and after a reset.
@@ -156,6 +161,8 @@ impl Tile {
             Tile::Displays => named("video-display-symbolic"),
             Tile::Drives => named("drive-removable-media-symbolic"),
             Tile::GameMode => named("input-gaming-symbolic"),
+            Tile::Record => named("media-record-symbolic"),
+            Tile::ColorPicker => named("color-select-symbolic"),
             Tile::Keyboard => named("input-keyboard-symbolic"),
             Tile::Touchpad => named("input-touchpad-symbolic"),
             Tile::Custom(_) => named("application-x-executable-symbolic"),
@@ -186,6 +193,8 @@ impl Tile {
             Tile::Keyboard => T.keyboard,
             Tile::Dns => "DNS",
             Tile::GameMode => T.game_mode,
+            Tile::Record => T.screen_recording,
+            Tile::ColorPicker => T.color_picker,
             Tile::Displays => T.displays,
             Tile::Drives => T.drives,
             Tile::Custom(_) => "",
@@ -414,6 +423,11 @@ pub struct App {
     /// Game Mode: None, not installed; and whether we hold it on.
     gamemode: Option<bool>,
     gamemode_held: bool,
+    /// gpu-screen-recorder is there; a recording: since when, and its stop.
+    recorder: bool,
+    recording: Option<(Instant, tokio::sync::oneshot::Sender<()>)>,
+    /// Why the last recording ended by itself, and when, shown a moment.
+    record_error: Option<(String, Instant)>,
     /// When Wi-Fi last dropped, while that's shown; and whether it was up.
     wifi_lost: Option<Instant>,
     wifi_was_up: bool,
@@ -633,6 +647,11 @@ pub enum Message {
     SetChargeLimit(bool),
     KeyboardLight(f32),
     GameModeHeld(bool),
+    Recorder(bool),
+    /// A recording ended (by when it began): saved, or why not.
+    Recorded(Instant, Result<String, String>),
+    /// A color picked, "#rrggbb"; None: cancelled.
+    Picked(Result<Option<String>, String>),
     RunCustom(u32),
     CustomOn(Vec<u32>),
     Spawn(&'static str, &'static [&'static str]),
@@ -912,6 +931,15 @@ impl App {
                 let on = self.gamemode == Some(true);
                 (named("input-gaming-symbolic"), on, on_off(on), None)
             }
+            Tile::Record => {
+                let subtitle = match (&self.recording, &self.record_error) {
+                    (Some((since, _)), _) => pomodoro::clock(since.elapsed()),
+                    (None, Some((err, at))) if at.elapsed() < Duration::from_secs(10) => err.clone(),
+                    _ => String::new(),
+                };
+                (named("media-record-symbolic"), self.recording.is_some(), subtitle, None)
+            }
+            Tile::ColorPicker => (named("color-select-symbolic"), false, String::new(), None),
             Tile::Custom(id) => {
                 let custom = self.prefs.custom.iter().find(|c| c.id == id);
                 let icon = custom.map_or("", |c| c.icon.as_str());
@@ -1036,6 +1064,27 @@ impl App {
                     Message::GameModeHeld(if done { hold } else { !hold })
                 })
             }
+            Tile::Record => match self.recording.take() {
+                Some((_, stop)) => {
+                    _ = stop.send(());
+                    Task::none()
+                }
+                None => {
+                    let (stop, stopped) = tokio::sync::oneshot::channel();
+                    let since = Instant::now();
+                    self.recording = Some((since, stop));
+                    self.record_error = None;
+                    let name = format!("{} {}.mp4", T.recording_file, self.now.strftime("%Y-%m-%d %H-%M-%S"));
+                    // Closed: the portal asks which screen; the panel shows the time.
+                    let record = run(async move { Message::Recorded(since, capture::record(name.clone(), stopped).await.map(|()| name)) });
+                    Task::batch([self.close(), record])
+                }
+            },
+            // The popup's out of the way first.
+            Tile::ColorPicker => self.close().chain(run(async {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                Message::Picked(capture::pick_color().await)
+            })),
             // On to the next layout; with one, its page.
             Tile::Keyboard if self.layouts.len() > 1 => {
                 self.update(Message::KeyboardLayout((self.layout + 1) % self.layouts.len()))
@@ -1137,6 +1186,9 @@ impl App {
         }
         if tiled(Tile::Drives) {
             tasks.push(run(async { Message::Drives(sys::drives().await.unwrap_or_default()) }));
+        }
+        if tiled(Tile::Record) {
+            tasks.push(run(async { Message::Recorder(capture::recorder().await) }));
         }
         if self.prefs.sections.contains(&Section::Usage) && self.usage_at.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
             tasks.push(self.read_usage());
@@ -1571,6 +1623,8 @@ impl App {
     fn available(&self, tile: Tile) -> bool {
         match tile {
             Tile::GameMode => self.gamemode.is_some(),
+            // Kept while one runs, so it can be stopped.
+            Tile::Record => self.recorder || self.recording.is_some(),
             // Shown with something plugged in.
             Tile::Drives => !self.drives.is_empty(),
             Tile::Custom(id) => self.prefs.custom.iter().any(|c| c.id == id),
@@ -2065,6 +2119,9 @@ impl cosmic::Application for App {
             keyboard_light: None,
             gamemode: None,
             gamemode_held: false,
+            recorder: false,
+            recording: None,
+            record_error: None,
             wifi_lost: None,
             wifi_was_up: false,
             custom_on: Vec::new(),
@@ -2977,6 +3034,26 @@ impl cosmic::Application for App {
                 self.gamemode_held = held;
                 return run(extras());
             }
+            Message::Recorder(found) => self.recorder = found,
+            Message::Recorded(since, result) => {
+                // A newer recording's state stays.
+                if self.recording.as_ref().is_some_and(|(s, _)| *s == since) {
+                    self.recording = None;
+                }
+                match result {
+                    Ok(name) => return fire(desktop::notify(T.recording_saved.to_string(), name)),
+                    Err(err) => self.record_error = Some((err, Instant::now())),
+                }
+            }
+            Message::Picked(Ok(Some(hex))) => {
+                return Task::batch([
+                    cosmic::iced::clipboard::write(hex.clone()),
+                    fire(desktop::notify(T.color_copied.to_string(), hex)),
+                ]);
+            }
+            Message::Picked(Ok(None)) => {}
+            // The popup's closed: told in a notification.
+            Message::Picked(Err(err)) => return fire(desktop::notify(T.color_picker.to_string(), err)),
             Message::RunCustom(id) => {
                 if let Some(c) = self.prefs.custom.iter().find(|c| c.id == id) {
                     crate::host::spawn("sh", &["-c", c.command.as_str()]);
@@ -3328,8 +3405,12 @@ impl cosmic::Application for App {
         });
         // The tiles' own icons: the ones on, or all with the off ones faint.
         for tile in self.prefs.tiles.iter().filter(|t| !t.has_status_icon() && self.available(**t)) {
+            // A recording has its own dot.
+            if *tile == Tile::Record {
+                continue;
+            }
             let view = self.tile(*tile);
-            let shortcut = matches!(tile, Tile::Screenshot | Tile::Workspaces);
+            let shortcut = matches!(tile, Tile::Screenshot | Tile::Workspaces | Tile::ColorPicker);
             let shade = match self.prefs.panel_icons {
                 PanelIcons::Active if view.on => Shade::Plain,
                 PanelIcons::All if !shortcut => if view.on { Shade::Plain } else { Shade::Faint },
@@ -3370,6 +3451,16 @@ impl cosmic::Application for App {
                 .push(status_icon(named(w.condition.icon(w.day)), size, Shade::Plain))
                 .push(applet.text(format!("{:.0}°", w.temperature)));
             icons.push(tip(shown.into(), format!("{} · {} · {}", w.place, condition_name(w.condition), format!("{:.0}°", w.temperature))));
+        }
+        // Always shown while recording: what's being filmed is no secret.
+        if let Some((since, _)) = &self.recording {
+            let time = pomodoro::clock(since.elapsed());
+            let shown = widget::Row::new()
+                .spacing(4)
+                .align_y(Alignment::Center)
+                .push(icon("media-record-symbolic", Shade::Alert))
+                .push(applet.text(time.clone()));
+            icons.push(tip(shown.into(), format!("{} · {time}", T.screen_recording)));
         }
         if self.prefs.pomodoro_panel && self.pomodoro.started() {
             let left = pomodoro::clock(self.pomodoro.remaining(Instant::now()));
