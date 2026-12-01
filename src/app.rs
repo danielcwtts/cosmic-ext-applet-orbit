@@ -4674,7 +4674,7 @@ impl cosmic::Application for App {
         if self.prefs.clock {
             let date = self.now.date();
             let clock = if horizontal {
-                format!("{}  {}", i18n::short_date(date), i18n::clock(self.now.time()))
+                i18n::short_date_time(self.now.datetime())
             } else {
                 self.now.strftime("%H\n%M").to_string()
             };

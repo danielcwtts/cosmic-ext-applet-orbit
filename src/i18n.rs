@@ -523,6 +523,7 @@ macro_rules! formatted {
 
 formatted!(long, fieldsets::MDE, fieldsets::MDE::long());
 formatted!(short, fieldsets::MD, fieldsets::MD::medium());
+formatted!(short_with_time, fieldsets::MDT, fieldsets::MDT::medium().with_time_precision(TimePrecision::Minute));
 formatted!(month, fieldsets::YM, fieldsets::YM::long());
 formatted!(weekday, fieldsets::E, fieldsets::E::short());
 formatted!(hour_minute, fieldsets::T, {
@@ -544,6 +545,11 @@ pub fn short_date(date: jiff::civil::Date) -> String {
 /// "October 2026" or "2026. október"
 pub fn month_title(date: jiff::civil::Date) -> String {
     month(date, jiff::civil::Time::midnight())
+}
+
+/// "Oct 29, 2:05 PM" or "okt. 29. 14:05", as COSMIC's clock writes them.
+pub fn short_date_time(at: jiff::civil::DateTime) -> String {
+    short_with_time(at.date(), at.time())
 }
 
 /// "2:05 PM" or "14:05", as the region keeps time.

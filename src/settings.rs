@@ -721,7 +721,7 @@ impl Settings {
         }
         if p.clock {
             let now = jiff::Zoned::now();
-            items.push(text::body(format!("{}  {}", i18n::short_date(now.date()), i18n::clock(now.time()))).into());
+            items.push(text::body(i18n::short_date_time(now.datetime())).into());
         }
         groups.push(items);
         let gap = p.spacing.gap(cosmic::theme::spacing().space_xs);
