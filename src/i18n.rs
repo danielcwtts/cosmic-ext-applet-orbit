@@ -404,6 +404,11 @@ strings!(
     scenery_head,
     scenery_card,
     calendars,
+    tomorrow,
+    month_view,
+    agenda,
+    no_events_week,
+    calendar_layout,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

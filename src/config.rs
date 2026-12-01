@@ -374,6 +374,8 @@ pub struct Prefs {
     pub calendar_scenery: Scenery,
     /// Calendars (their EDS uids) Orbit doesn't show.
     pub hidden_calendars: Vec<String>,
+    /// The calendar open on the week ahead's events, not the month.
+    pub calendar_agenda: bool,
     pub weather_hours: u8,
     pub weather_style: HourStyle,
     /// Under each hour, or each label of the bar.
@@ -454,6 +456,7 @@ impl Default for Prefs {
             weather_scenery: Scenery::Card,
             calendar_scenery: Scenery::Card,
             hidden_calendars: Vec::new(),
+            calendar_agenda: false,
             weather_hours: 24,
             weather_style: HourStyle::Bar,
             weather_hour_measure: Measure::Chance,

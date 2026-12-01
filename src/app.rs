@@ -294,6 +294,10 @@ pub struct App {
     events: Option<HashMap<civil::Date, Vec<Event>>>,
     /// Today's events, for the calendar's closed line.
     today: Option<Vec<Event>>,
+    /// The agenda's week of events by day, and the day it starts on and
+    /// when it was read.
+    agenda: Option<HashMap<civil::Date, Vec<Event>>>,
+    agenda_read: Option<(civil::Date, Instant)>,
     /// Apps using a camera.
     camera: Vec<String>,
     camera_checking: bool,
@@ -656,6 +660,10 @@ pub enum Message {
     /// Today's events read again, for the next meeting.
     ReadToday,
     TodayEvents(civil::Date, Option<Vec<Event>>),
+    /// The agenda's week from a day.
+    Agenda(civil::Date, Option<HashMap<civil::Date, Vec<Event>>>),
+    /// The calendar open on the agenda (true) or the month.
+    CalendarAgenda(bool),
     CheckCamera,
     A11y(desktop::A11y),
     Reader(desktop::ReaderResponse),
@@ -922,14 +930,29 @@ impl App {
         if self.dirty.remove(&source) { self.refresh(source) } else { Task::none() }
     }
 
-    /// The shown month's events, unless read in the last few minutes.
+    /// The shown month's events, and the agenda's when it's shown, unless
+    /// read in the last few minutes.
     fn load_events(&mut self) -> app::Task<Message> {
+        let agenda = self.load_agenda();
         let first = self.visible;
         if self.events_read.is_some_and(|(month, at)| month == first && at.elapsed() < Duration::from_secs(300)) {
-            return Task::none();
+            return agenda;
         }
         self.events_read = Some((first, Instant::now()));
-        run(async move { Message::Events(first, calendar::month(first).await) })
+        Task::batch([agenda, run(async move { Message::Events(first, calendar::month(first).await) })])
+    }
+
+    /// The week ahead's events, for the agenda: read only while it's the
+    /// calendar's view.
+    fn load_agenda(&mut self) -> app::Task<Message> {
+        let from = self.now.date();
+        if !self.prefs.calendar_agenda
+            || self.agenda_read.is_some_and(|(day, at)| day == from && at.elapsed() < Duration::from_secs(300))
+        {
+            return Task::none();
+        }
+        self.agenda_read = Some((from, Instant::now()));
+        run(async move { Message::Agenda(from, calendar::range(from, calendar::AGENDA_DAYS).await) })
     }
 
     /// A seek or an app's volume set if it stays as it is for a moment.
@@ -2583,6 +2606,8 @@ impl cosmic::Application for App {
             audio_pending: false,
             audio_dirty: false,
             events_read: None,
+            agenda: None,
+            agenda_read: None,
             meetings_told: HashSet::new(),
             noted: HashMap::new(),
             scene_watch: Default::default(),
@@ -2916,8 +2941,12 @@ impl cosmic::Application for App {
                 // A calendar turned on or off: the month and today read again.
                 if old.hidden_calendars != self.prefs.hidden_calendars {
                     self.events_read = None;
+                    self.agenda_read = None;
                     tasks.push(self.load_events());
                     tasks.push(self.update(Message::ReadToday));
+                } else if !old.calendar_agenda {
+                    // Turned to the agenda in the settings.
+                    tasks.push(self.load_agenda());
                 }
                 if old.weather_place != self.prefs.weather_place {
                     self.weather = None;
@@ -3492,6 +3521,16 @@ impl cosmic::Application for App {
                     self.today = if private() { events.map(|_| Vec::new()) } else { events };
                 }
             }
+            Message::Agenda(from, days) => {
+                // A preview keeps no events: the agenda says there are none.
+                if from == self.now.date() {
+                    self.agenda = if private() { days.map(|_| HashMap::new()) } else { days };
+                }
+            }
+            Message::CalendarAgenda(on) => {
+                self.pref(|p| p.calendar_agenda = on);
+                return self.load_agenda();
+            }
             Message::ToggleCalendar => {
                 self.toggled = Some(("calendar", Instant::now()));
                 self.pref(|p| p.calendar_open = !p.calendar_open);
@@ -3742,7 +3781,8 @@ impl cosmic::Application for App {
             Message::EventInput(input) => self.event_input = input,
             Message::AddEvent => {
                 let input = std::mem::take(&mut self.event_input);
-                let day = self.selected;
+                // The agenda's day is today.
+                let day = if self.prefs.calendar_agenda { self.now.date() } else { self.selected };
                 self.event_error = None;
                 if !input.trim().is_empty() {
                     return run(async move {
@@ -3762,6 +3802,7 @@ impl cosmic::Application for App {
                 }
                 // Read the month again now, not when it's due.
                 self.events_read = None;
+                self.agenda_read = None;
                 return self.load_events();
             }
             Message::TaskAdded(summary, added, tasks) => {

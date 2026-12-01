@@ -89,7 +89,16 @@ impl Event {
 /// on the system.
 pub async fn month(first: civil::Date) -> Option<HashMap<civil::Date, Vec<Event>>> {
     let first = first.first_of_month();
-    match read(first, first.days_in_month()).await {
+    range(first, first.days_in_month()).await
+}
+
+/// Days the agenda shows, today first.
+pub const AGENDA_DAYS: i8 = 7;
+
+/// Each day's events of `days` days from `from`, across months; None: no
+/// calendar service on the system.
+pub async fn range(from: civil::Date, days: i8) -> Option<HashMap<civil::Date, Vec<Event>>> {
+    match read(from, days).await {
         Ok(days) => Some(days),
         Err(err) => {
             tracing::info!("calendars: {err}");
@@ -107,6 +116,19 @@ pub async fn day(day: civil::Date) -> Option<Vec<Event>> {
             None
         }
     }
+}
+
+/// The agenda: the days of `count` from `from` that have events, in order.
+pub fn agenda(days: &HashMap<civil::Date, Vec<Event>>, from: civil::Date, count: i8) -> Vec<(civil::Date, &[Event])> {
+    (0..count as i64)
+        .map(|i| from.saturating_add(jiff::Span::new().days(i)))
+        .filter_map(|day| Some((day, days.get(&day).map(Vec::as_slice).filter(|e| !e.is_empty())?)))
+        .collect()
+}
+
+/// How much of the year is gone by the end of `date`, 0 to 1.
+pub fn year_done(date: civil::Date) -> f32 {
+    date.day_of_year() as f32 / date.days_in_year() as f32
 }
 
 /// The first of `events` starting soon or just begun, and its minutes to
@@ -632,6 +654,33 @@ mod tests {
         assert_eq!(meeting_label(&standup, 0, "Now"), "Standup · Now");
         let long = Event::timed("Quarterly planning with the whole team", t(9, 0), t(10, 0));
         assert_eq!(meeting_label(&long, 3, "Now"), "Quarterly plannin… · 3 min");
+    }
+
+    #[test]
+    fn agenda_crosses_months() {
+        let t = |h| civil::time(h, 0, 0, 0);
+        let days: HashMap<_, _> = [
+            (civil::date(2026, 12, 27), vec![Event::timed("Before", t(9), t(10))]),
+            (civil::date(2026, 12, 29), vec![Event::timed("Dentist", t(9), t(10))]),
+            (civil::date(2026, 12, 30), vec![]),
+            (civil::date(2027, 1, 2), vec![Event::timed("Party", t(20), t(23)), Event::timed("After", t(23), t(23))]),
+            (civil::date(2027, 1, 3), vec![Event::timed("Last", t(9), t(10))]),
+            (civil::date(2027, 1, 4), vec![Event::timed("Too late", t(9), t(10))]),
+        ]
+        .into();
+        let shown = agenda(&days, civil::date(2026, 12, 28), AGENDA_DAYS);
+        let dates: Vec<_> = shown.iter().map(|(d, e)| (*d, e.len())).collect();
+        assert_eq!(dates, [(civil::date(2026, 12, 29), 1), (civil::date(2027, 1, 2), 2), (civil::date(2027, 1, 3), 1)]);
+        assert!(agenda(&HashMap::new(), civil::date(2026, 12, 28), AGENDA_DAYS).is_empty());
+    }
+
+    #[test]
+    fn year_fraction() {
+        assert_eq!(year_done(civil::date(2026, 1, 1)), 1.0 / 365.0);
+        assert_eq!(year_done(civil::date(2026, 12, 31)), 1.0);
+        assert_eq!(year_done(civil::date(2028, 12, 31)), 1.0);
+        assert_eq!(year_done(civil::date(2028, 2, 29)), 60.0 / 366.0);
+        assert_eq!(year_done(civil::date(2028, 1, 1)), 1.0 / 366.0);
     }
 
     #[test]

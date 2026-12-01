@@ -117,10 +117,13 @@ impl App {
             Some((forward, at)) if self.prefs.animate => (forward, (1.0 - sky::ease(at.elapsed().as_secs_f32(), 0.25)) * 40.0),
             _ => (true, 0.0),
         };
-        let grid = container(self.month_grid()).padding(if forward { [0.0, 0.0, 0.0, slide] } else { [0.0, slide, 0.0, 0.0] });
-        // The wheel over it turns the months.
-        let grid = widget::mouse_area(grid).on_scroll(Message::MonthWheel);
-        let mut column = widget::Column::new().spacing(8).push(grid);
+        let agenda = self.prefs.calendar_agenda;
+        let mut column = widget::Column::new().spacing(8).push(widget::container(self.calendar_switch(agenda)).center_x(Length::Fill));
+        if !agenda {
+            let grid = container(self.month_grid()).padding(if forward { [0.0, 0.0, 0.0, slide] } else { [0.0, slide, 0.0, 0.0] });
+            // The wheel over it turns the months.
+            column = column.push(widget::mouse_area(grid).on_scroll(Message::MonthWheel));
+        }
         match &self.events {
             None => {
                 column = column.push(
@@ -129,6 +132,26 @@ impl App {
                         .push(widget::space().width(Length::Fill))
                         .push(button::text(T.add_accounts).on_press(Message::Spawn("gnome-online-accounts-gtk", &[]))),
                 );
+            }
+            Some(_) if agenda => {
+                // Shown once read: no "no events" before.
+                if let Some(days) = &self.agenda {
+                    let shown = calendar::agenda(days, today, calendar::AGENDA_DAYS);
+                    if shown.is_empty() {
+                        column = column.push(text::caption(T.no_events_week));
+                    }
+                    for (day, events) in shown {
+                        let name = match (day - today).get_days() {
+                            0 => T.today.to_string(),
+                            1 => T.tomorrow.to_string(),
+                            _ => format!("{} {}", i18n::weekday_short(day), i18n::short_date(day)),
+                        };
+                        column = column.push(text::heading(name));
+                        for event in events {
+                            column = column.push(self.event_row(event, day));
+                        }
+                    }
+                }
             }
             Some(days) => {
                 // The picked day, and back to today from another.
@@ -145,34 +168,19 @@ impl App {
                     column = column.push(text::caption(T.no_events));
                 }
                 for event in events {
-                    let when = match (event.start, event.end) {
-                        (Some(s), Some(e)) => format!("{} – {}", i18n::clock(s), i18n::clock(e)),
-                        (Some(s), None) => i18n::clock(s),
-                        _ => T.all_day.to_string(),
-                    };
-                    let mut info = widget::Column::new().push(text::body(event.summary.as_str()));
-                    if !event.location.is_empty() {
-                        info = info.push(text::caption(event.location.as_str()));
-                    }
-                    column = column.push(
-                        widget::Row::new()
-                            .spacing(12)
-                            .align_y(Alignment::Center)
-                            .push(text::caption(when).width(Length::Fixed(90.0)))
-                            .push(container(info).width(Length::Fill))
-                            .push_maybe(event.birthday.then(|| self.cake(self.selected, false, 16.0, 16.0)))
-                            .push_maybe(self.join_button(event)),
-                    );
+                    column = column.push(self.event_row(event, self.selected));
                 }
-                // "14:30 Dentist": an hour then; without a time, all day.
-                column = column.push(
-                    widget::text_input(T.add_event, self.event_input.as_str())
-                        .on_input(Message::EventInput)
-                        .on_submit(|_| Message::AddEvent),
-                );
-                if let Some(err) = &self.event_error {
-                    column = column.push(error_text(err));
-                }
+            }
+        }
+        if self.events.is_some() {
+            // "14:30 Dentist": an hour then; without a time, all day.
+            column = column.push(
+                widget::text_input(T.add_event, self.event_input.as_str())
+                    .on_input(Message::EventInput)
+                    .on_submit(|_| Message::AddEvent),
+            );
+            if let Some(err) = &self.event_error {
+                column = column.push(error_text(err));
             }
         }
         let card = widget::Column::new().push(head).push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0)).into();
@@ -313,17 +321,70 @@ impl App {
         })
     }
 
-    /// Today's date, as the calendar's title: with a small star at Christmas.
-    fn calendar_title(&self, today: jiff::civil::Date) -> Element<'static, Message> {
-        let title = text::title4(i18n::long_date(today));
-        if today.month() != 12 || !(24..=26).contains(&today.day()) {
-            return title.into();
+    /// An event on `day`: when, what and where; a birthday's cake, a
+    /// meeting's Join.
+    fn event_row<'a>(&'a self, event: &'a Event, day: jiff::civil::Date) -> Element<'a, Message> {
+        let when = match (event.start, event.end) {
+            (Some(s), Some(e)) => format!("{} – {}", i18n::clock(s), i18n::clock(e)),
+            (Some(s), None) => i18n::clock(s),
+            _ => T.all_day.to_string(),
+        };
+        let mut info = widget::Column::new().push(text::body(event.summary.as_str()));
+        if !event.location.is_empty() {
+            info = info.push(text::caption(event.location.as_str()));
         }
+        widget::Row::new()
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .push(text::caption(when).width(Length::Fixed(90.0)))
+            .push(container(info).width(Length::Fill))
+            .push_maybe(event.birthday.then(|| self.cake(day, false, 16.0, 16.0)))
+            .push_maybe(self.join_button(event))
+            .into()
+    }
+
+    /// Month or agenda, side by side.
+    fn calendar_switch(&self, agenda: bool) -> Element<'static, Message> {
+        let segment = |on: bool, icon_name: &'static str, name: &'static str| {
+            button::custom(
+                widget::Row::new()
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .push(icon::from_name(icon_name).size(14))
+                    .push(text::caption(name)),
+            )
+            .class(style::segment(on == agenda))
+            .padding([3, 12])
+            .on_press(Message::CalendarAgenda(on))
+        };
+        container(
+            widget::Row::new()
+                .spacing(2)
+                .push(segment(false, "view-grid-symbolic", T.month_view))
+                .push(segment(true, "view-list-symbolic", T.agenda)),
+        )
+        .padding(2)
+        .class(style::segments())
+        .into()
+    }
+
+    /// Today's date, as the calendar's title: with a small star at
+    /// Christmas, and a ring of the year gone by.
+    fn calendar_title(&self, today: jiff::civil::Date) -> Element<'static, Message> {
+        let christmas = today.month() == 12 && (24..=26).contains(&today.day());
+        let done = calendar::year_done(today);
+        // Numbers only: "92% · 2026" reads in any language.
+        let ring = widget::tooltip(
+            iced::widget::canvas(sky::Progress { done: done * self.intro() }).width(Length::Fixed(14.0)).height(Length::Fixed(14.0)),
+            text::caption(format!("{}% · {}", (done * 100.0) as u32, today.year())),
+            widget::tooltip::Position::Bottom,
+        );
         widget::Row::new()
             .spacing(6)
             .align_y(Alignment::Center)
-            .push(title)
-            .push(iced::widget::canvas(sky::Star).width(Length::Fixed(10.0)).height(Length::Fixed(10.0)))
+            .push(text::title4(i18n::long_date(today)))
+            .push_maybe(christmas.then(|| iced::widget::canvas(sky::Star).width(Length::Fixed(10.0)).height(Length::Fixed(10.0))))
+            .push(ring)
             .into()
     }
 
