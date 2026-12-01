@@ -675,32 +675,25 @@ impl Settings {
         }
         for c in &self.scripts {
             let shown = self.prefs.sections.contains(&Section::Script(c.id));
+            // The whole row lit on hover; Add (if not shown yet) inside it.
             section = section.add(
-                widget::Row::new()
-                    .spacing(8)
-                    .align_y(Alignment::Center)
-                    .push(
-                        button::custom(
-                            widget::Row::new()
-                                .spacing(10)
-                                .align_y(Alignment::Center)
-                                .push(icon::from_name("utilities-terminal-symbolic").size(18))
-                                .push(
-                                    widget::Column::new()
-                                        .push(text::body(c.name.as_str()))
-                                        .push(text::caption(c.command.as_str()).wrapping(iced::widget::text::Wrapping::None))
-                                        .width(Length::Fill),
-                                )
-                                .push(icon::from_name("edit-symbolic").size(16)),
+                widget::list::button(
+                    widget::Row::new()
+                        .spacing(10)
+                        .align_y(Alignment::Center)
+                        .push(icon::from_name("utilities-terminal-symbolic").size(18))
+                        .push(
+                            widget::Column::new()
+                                .push(text::body(c.name.as_str()))
+                                .push(text::caption(c.command.as_str()).wrapping(iced::widget::text::Wrapping::None))
+                                .width(Length::Fill),
                         )
-                        .class(cosmic::theme::Button::MenuItem)
-                        .padding([6, 8])
-                        .width(Length::Fill)
-                        .on_press(Message::EditScript(Some(c.id))),
-                    )
-                    .push_maybe(
-                        (!shown).then(|| button::standard(T.add).leading_icon(icon::from_name("list-add-symbolic")).on_press(show(Section::Script(c.id), true))),
-                    ),
+                        .push_maybe(
+                            (!shown).then(|| button::standard(T.add).leading_icon(icon::from_name("list-add-symbolic")).on_press(show(Section::Script(c.id), true))),
+                        )
+                        .push(icon::from_name("edit-symbolic").size(16)),
+                )
+                .on_press(Message::EditScript(Some(c.id))),
             );
         }
         section
@@ -1164,7 +1157,7 @@ impl Settings {
         for s in &self.prefs.scenes {
             let icon_name = if s.icon.trim().is_empty() { SCENE_ICONS[0] } else { s.icon.trim() };
             section = section.add(
-                button::custom(
+                widget::list::button(
                     widget::Row::new()
                         .spacing(10)
                         .align_y(Alignment::Center)
@@ -1172,9 +1165,6 @@ impl Settings {
                         .push(text::body(s.name.as_str()).width(Length::Fill))
                         .push(icon::from_name("edit-symbolic").size(16)),
                 )
-                .class(cosmic::theme::Button::MenuItem)
-                .padding([6, 8])
-                .width(Length::Fill)
                 .on_press(Message::EditScene(Some(s.id))),
             );
         }
@@ -1236,7 +1226,7 @@ impl Settings {
         for c in &self.custom {
             let icon_name = if c.icon.trim().is_empty() { "application-x-executable-symbolic" } else { c.icon.trim() };
             section = section.add(
-                button::custom(
+                widget::list::button(
                     widget::Row::new()
                         .spacing(10)
                         .align_y(Alignment::Center)
@@ -1249,9 +1239,6 @@ impl Settings {
                         )
                         .push(icon::from_name("edit-symbolic").size(16)),
                 )
-                .class(cosmic::theme::Button::MenuItem)
-                .padding([6, 8])
-                .width(Length::Fill)
                 .on_press(Message::EditCustom(Some(c.id))),
             );
         }
@@ -1285,10 +1272,7 @@ impl Settings {
         );
         for found in &self.places {
             place = place.add(
-                button::custom(text::body(found.label()))
-                    .class(cosmic::theme::Button::MenuItem)
-                    .padding([6, 10])
-                    .width(Length::Fill)
+                widget::list::button(text::body(found.label()))
                     .on_press(Message::PickPlace(found.clone())),
             );
         }
@@ -1393,10 +1377,7 @@ impl Settings {
         clocks = clocks.add(widget::text_input(T.add_clock, self.clock_input.as_str()).on_input(Message::ClockInput));
         for zone in &self.clock_matches {
             clocks = clocks.add(
-                button::custom(text::body(zone.replace('_', " ")))
-                    .class(cosmic::theme::Button::MenuItem)
-                    .padding([6, 10])
-                    .width(Length::Fill)
+                widget::list::button(text::body(zone.replace('_', " ")))
                     .on_press(Message::AddClock(zone.clone())),
             );
         }
@@ -1523,10 +1504,7 @@ impl Settings {
         let mut section = settings::section();
         for (label, url) in links {
             section = section.add(
-                button::custom(link(label))
-                    .class(cosmic::theme::Button::MenuItem)
-                    .padding(0)
-                    .width(Length::Fill)
+                widget::list::button(link(label))
                     .on_press(Message::OpenUrl(url)),
             );
         }
@@ -2189,17 +2167,12 @@ fn screen_picture(layout: Layout) -> Element<'static, Message> {
 
 /// A row that opens a page under this one: its sign, its name, what is
 /// there now, and the arrow, as COSMIC Settings' rows to its sub-pages.
-fn go_next<'a>(title: &'a str, description: Option<String>, icon_name: &'static str, sub: Sub) -> Element<'a, Message> {
+fn go_next<'a>(title: &'a str, description: Option<String>, icon_name: &'static str, sub: Sub) -> widget::list::ListButton<'a, Message> {
     let mut item = settings::item::builder(title).icon(icon::from_name(icon_name).size(20));
     if let Some(description) = description {
         item = item.description(description);
     }
-    button::custom(item.control(icon::from_name("go-next-symbolic").size(16)))
-        .class(cosmic::theme::Button::MenuItem)
-        .padding(0)
-        .width(Length::Fill)
-        .on_press(Message::Sub(Some(sub)))
-        .into()
+    widget::list::button(item.control(icon::from_name("go-next-symbolic").size(16))).on_press(Message::Sub(Some(sub)))
 }
 
 fn switch(on: bool, apply: fn(&mut Prefs, bool)) -> Element<'static, Message> {
