@@ -329,3 +329,4 @@ keyboard-shortcut = קיצור מקלדת
 shortcut-command = פתיחת Orbit מהמקלדת
 shortcut-hint = בהגדרות COSMIC יש להוסיף קיצור מותאם אישית שמריץ את הפקודה הזו. בחלון הקופץ, Tab עובר בין כפתורים, Enter לוחץ על אחד, Esc חוזר אחורה.
 open-shortcuts = קיצורים…
+no-matches = No matches

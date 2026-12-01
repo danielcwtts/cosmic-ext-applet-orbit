@@ -329,3 +329,4 @@ keyboard-shortcut = Sleutelbordkortpad
 shortcut-command = Maak Orbit oop vanaf die sleutelbord
 shortcut-hint = Voeg in COSMIC-instellings ’n pasgemaakte kortpad by wat hierdie opdrag uitvoer. In die opspringvenster skuif Tab tussen knoppies, Enter druk een, Esc gaan terug.
 open-shortcuts = Kortpaaie…
+no-matches = No matches

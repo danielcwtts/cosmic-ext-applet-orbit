@@ -329,3 +329,4 @@ keyboard-shortcut = Spartusis klavišas
 shortcut-command = Atverti Orbit klaviatūra
 shortcut-hint = COSMIC nustatymuose pridėkite savo spartųjį klavišą, kuris vykdo šią komandą. Iškylančiajame lange Tab pereina tarp mygtukų, Enter paspaudžia vieną, Esc grįžta atgal.
 open-shortcuts = Spartieji klavišai…
+no-matches = No matches

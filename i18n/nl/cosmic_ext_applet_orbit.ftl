@@ -329,3 +329,4 @@ keyboard-shortcut = Sneltoets
 shortcut-command = Orbit openen met het toetsenbord
 shortcut-hint = Voeg in COSMIC-instellingen een eigen sneltoets toe die deze opdracht uitvoert. In de pop-up ga je met Tab van knop naar knop, druk je er met Enter op en ga je met Esc terug.
 open-shortcuts = Sneltoetsen…
+no-matches = No matches

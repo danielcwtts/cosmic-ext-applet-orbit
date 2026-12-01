@@ -329,3 +329,4 @@ keyboard-shortcut = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
 shortcut-command = ਕੀਬੋਰਡ ਤੋਂ Orbit ਖੋਲ੍ਹੋ
 shortcut-hint = COSMIC ਸੈਟਿੰਗਾਂ ਵਿੱਚ, ਇਹ ਕਮਾਂਡ ਚਲਾਉਣ ਵਾਲਾ ਕਸਟਮ ਸ਼ਾਰਟਕੱਟ ਜੋੜੋ। ਪੌਪਅੱਪ ਵਿੱਚ, Tab ਬਟਨਾਂ ਵਿਚਕਾਰ ਜਾਂਦਾ ਹੈ, Enter ਇੱਕ ਨੂੰ ਦਬਾਉਂਦਾ ਹੈ, Esc ਪਿੱਛੇ ਜਾਂਦਾ ਹੈ।
 open-shortcuts = ਸ਼ਾਰਟਕੱਟ…
+no-matches = No matches

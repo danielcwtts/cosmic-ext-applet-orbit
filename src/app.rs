@@ -40,6 +40,7 @@ use crate::{
 
 mod cards;
 mod pages;
+mod search;
 
 const WIDTH: f32 = 380.0;
 /// The popup's content: Tab moves the focus within it, not onto the panel's button.
@@ -273,6 +274,8 @@ pub struct App {
     /// When opening last read what the cards show.
     read_on_open: Option<Instant>,
     page: Page,
+    /// Typed on the main page: what's shown is what matches.
+    query: String,
     net: Network,
     bt: Bluetooth,
     battery: Option<BatteryState>,
@@ -517,6 +520,13 @@ pub enum Message {
     Tab(bool),
     /// A popup got the keyboard.
     PopupFocused(window::Id),
+    /// Typed on the popup with no field taking it: the search, longer.
+    SearchType(String),
+    /// Backspace: the search a letter shorter.
+    SearchBack,
+    /// Enter: the first thing found.
+    SearchGo,
+    SearchClear,
     /// The wheel over a window: on the panel's, the volume.
     Wheel(window::Id, iced::mouse::ScrollDelta),
     /// A middle click on a window: on the panel's, mute.
@@ -679,6 +689,8 @@ pub enum Message {
     PasswordCancel,
     /// The settings window, opened (or brought up), optionally on a card's page.
     OpenSettings(Option<&'static str>),
+    /// The same, on a card's page (from the search).
+    OpenCardSettings(Option<Section>),
     /// Orbit's settings saved: read again.
     PrefsChanged,
     CheckWeather,
@@ -1391,6 +1403,7 @@ impl App {
         self.cpu_history.clear();
         self.net_history.clear();
         self.keyed = false;
+        self.query.clear();
         match self.popup.take() {
             Some(id) => cosmic::surface::surface_task(surface::action::destroy_popup(id)),
             None => Task::none(),
@@ -1581,8 +1594,12 @@ impl App {
 
     fn tiles(&self) -> Element<'_, Message> {
         let shown: Vec<Tile> = self.prefs.tiles.iter().copied().filter(|t| self.available(*t)).collect();
+        self.tiles_of(&shown)
+    }
+
+    fn tiles_of(&self, shown: &[Tile]) -> Element<'_, Message> {
         let mut column = widget::Column::new().spacing(8);
-        for row in rows(&shown, &self.prefs.small) {
+        for row in rows(shown, &self.prefs.small) {
             let mut line = widget::Row::new().spacing(8);
             let mut used = 0;
             for (i, tile) in row {
@@ -1642,8 +1659,11 @@ impl App {
         let mut columns: Vec<Vec<Element<'_, Message>>> = (0..fit).map(|_| Vec::new()).collect();
         // The cards rise into place as the popup opens, one after another.
         let since = self.prefs.animate.then(|| self.opened.elapsed().as_secs_f32());
+        let searching = !self.query.is_empty();
+        let mut found = false;
         for &s in &self.prefs.sections {
-            if let Some(part) = self.section(s) {
+            if let Some(part) = if searching { self.found(s) } else { self.section(s) } {
+                found = true;
                 // A column past the screen's edge: into the last that fits.
                 let column = &mut columns[self.prefs.column(s).min(fit - 1)];
                 let part = shape(part, islands);
@@ -1651,6 +1671,11 @@ impl App {
                 // Moved where drawn only: the popup keeps its size meanwhile.
                 column.push(if drop > 0.1 { shift(part, drop).into() } else { part });
             }
+        }
+        // Searching: what's typed on top, settings to open under.
+        if searching {
+            columns[0].insert(0, shape(self.search_line(), islands));
+            columns[0].extend(self.search_end(found).map(|end| shape(end, islands)));
         }
         columns
             .into_iter()
@@ -2305,6 +2330,7 @@ impl cosmic::Application for App {
             opened: Instant::now(),
             read_on_open: None,
             page: Page::Main,
+            query: String::new(),
             net: Network::default(),
             bt: Bluetooth::default(),
             battery: None,
@@ -2560,6 +2586,8 @@ impl cosmic::Application for App {
             Message::Toggle => return if self.popup.is_some() { self.close() } else { self.open() },
             Message::Close => return self.close(),
             Message::Escape if self.popup.is_none() => {}
+            // The search let go first.
+            Message::Escape if !self.query.is_empty() => self.query.clear(),
             Message::Escape if self.page == Page::Main => return self.close(),
             // NetworkManager's question answered, not left hanging.
             Message::Escape if self.page == Page::Password => return self.update(Message::PasswordCancel),
@@ -2584,6 +2612,25 @@ impl cosmic::Application for App {
                 return iced::widget::operation::focus(widget::Id::new(FIRST_TILE));
             }
             Message::PopupFocused(_) => {}
+            // Not at first a space: that's not a search yet.
+            Message::SearchType(text) if self.popup.is_some() && self.page == Page::Main && !(self.query.is_empty() && text.trim().is_empty()) => {
+                self.query.push_str(&text);
+                // Off the button that had it: Enter is the first thing found's.
+                use iced::advanced::widget::operation::{focusable, scoped};
+                return iced::runtime::task::effect(iced::runtime::Action::widget(scoped(widget::Id::new(POPUP), focusable::unfocus())));
+            }
+            Message::SearchType(_) => {}
+            Message::SearchBack => {
+                self.query.pop();
+            }
+            Message::SearchGo if !self.query.is_empty() => {
+                if let Some(hit) = self.first_hit() {
+                    self.query.clear();
+                    return self.update(hit);
+                }
+            }
+            Message::SearchGo => {}
+            Message::SearchClear => self.query.clear(),
             Message::Wheel(id, delta) if Some(id) == self.core.main_window_id() => {
                 let steps = self.notches(delta);
                 if steps != 0.0 {
@@ -2622,6 +2669,7 @@ impl cosmic::Application for App {
                 }
                 self.bt_error = None;
                 self.page = page;
+                self.query.clear();
                 self.paged = Instant::now();
                 self.show_qr = false;
                 self.confirming = None;
@@ -2649,6 +2697,10 @@ impl cosmic::Application for App {
             }
             Message::OpenSettings(card) => {
                 crate::settings::open(card);
+                return self.close();
+            }
+            Message::OpenCardSettings(card) => {
+                crate::settings::open(card.map(|c| format!("{c:?}")).as_deref());
                 return self.close();
             }
             Message::PrefsChanged => {
@@ -3828,6 +3880,22 @@ impl cosmic::Application for App {
                         modifiers,
                         ..
                     }) if status == iced::event::Status::Ignored && !modifiers.control() => Some(Message::Tab(modifiers.shift())),
+                    // The search's keys, when no field or button took them.
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Backspace),
+                        ..
+                    }) if status == iced::event::Status::Ignored => Some(Message::SearchBack),
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
+                        ..
+                    }) if status == iced::event::Status::Ignored => Some(Message::SearchGo),
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { text: Some(text), modifiers, .. })
+                        if status == iced::event::Status::Ignored
+                            && !(modifiers.control() || modifiers.alt() || modifiers.logo())
+                            && !text.chars().any(char::is_control) =>
+                    {
+                        Some(Message::SearchType(text.to_string()))
+                    }
                     iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Popup(
                         iced::event::wayland::PopupEvent::Focused,
                         _,

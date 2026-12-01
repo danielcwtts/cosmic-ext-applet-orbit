@@ -329,3 +329,4 @@ keyboard-shortcut = Спалучэнне клавіш
 shortcut-command = Адкрыць Orbit з клавіятуры
 shortcut-hint = У наладах COSMIC дадайце ўласнае спалучэнне клавіш, якое запускае гэту каманду. Ва ўсплывальным акне Tab пераходзіць паміж кнопкамі, Enter націскае адну, Esc вяртае назад.
 open-shortcuts = Спалучэнні клавіш…
+no-matches = No matches

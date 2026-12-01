@@ -329,3 +329,4 @@ keyboard-shortcut = Atallo de teclado
 shortcut-command = Abrir Orbit desde o teclado
 shortcut-hint = Nos Axustes de COSMIC, engade un atallo personalizado que execute esta orde. Na xanela emerxente, Tab móvese entre botóns, Enter preme un e Esc volve atrás.
 open-shortcuts = Atallos…
+no-matches = No matches

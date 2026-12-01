@@ -383,6 +383,7 @@ strings!(
     shortcut_command,
     shortcut_hint,
     open_shortcuts,
+    no_matches,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

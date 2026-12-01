@@ -329,3 +329,4 @@ keyboard-shortcut = कीबोर्ड शॉर्टकट
 shortcut-command = कीबोर्ड से Orbit खोलें
 shortcut-hint = COSMIC सेटिंग्स में, एक कस्टम शॉर्टकट जोड़ें जो यह कमांड चलाए। पॉपअप में, Tab बटनों के बीच जाता है, Enter एक बटन दबाता है, Esc वापस जाता है।
 open-shortcuts = शॉर्टकट…
+no-matches = No matches
