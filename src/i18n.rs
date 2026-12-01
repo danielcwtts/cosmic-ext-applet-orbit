@@ -400,6 +400,7 @@ strings!(
     good_afternoon,
     good_evening,
     good_night,
+    greeting_comma,
     scenery_hint,
     scenery_head,
     scenery_card,

@@ -346,6 +346,7 @@ good-morning = Egun on
 good-afternoon = Arratsalde on
 good-evening = Gabon
 good-night = Gabon
+greeting-comma = ,
 scenery-hint = Ireki ondoren txartelean denbora batez mugitzen dena: zerua, hilabeteko irudia.
 scenery-head = Goiburua soilik
 scenery-card = Txartel osoa

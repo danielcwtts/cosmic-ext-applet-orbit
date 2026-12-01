@@ -346,6 +346,7 @@ good-morning = Magandang umaga
 good-afternoon = Magandang hapon
 good-evening = Magandang gabi
 good-night = Magandang gabi
+greeting-comma = ,
 scenery-hint = Ang gumagalaw sa card nang ilang sandali pagkabukas: ang langit, ang larawan ng buwan.
 scenery-head = Header lang
 scenery-card = Buong card

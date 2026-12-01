@@ -346,6 +346,7 @@ good-morning = Sugeng énjing
 good-afternoon = Sugeng siang
 good-evening = Sugeng sonten
 good-night = Sugeng dalu
+greeting-comma = ,
 scenery-hint = Sing obah ing kertu sawetara wektu sawise dibukak: langit, gambar sasi.
 scenery-head = Mung header
 scenery-card = Kertu sakabehe
