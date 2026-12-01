@@ -457,12 +457,17 @@ pub struct App {
     eject_error: Option<String>,
     /// An eject runs: no second one meanwhile.
     ejecting: bool,
-    /// Running timers: when each ends, and how long it was.
-    timers: Vec<(Instant, Duration)>,
+    /// Running timers: when each ends, how long it was, and its name.
+    timers: Vec<(Instant, Duration, String)>,
     /// The last tick, on both clocks: time spent suspended between.
     ticked: (Instant, jiff::Timestamp),
-    /// A timer's own length being typed, in minutes.
+    /// A timer's own length being typed, in minutes, maybe with a name.
     timer_input: String,
+    /// Alarms set, kept across restarts; one being typed.
+    alarms: Vec<crate::alarms::Alarm>,
+    alarm_input: String,
+    /// Headsets that switch between music and calls, while their page shows.
+    bt_cards: Vec<audio::BtCard>,
     /// The connection's name servers: ours, or (None) its own or unknown.
     dns: Option<sys::Dns>,
     /// The battery's charge limit, where it has one: its path, on, and where it stops.
@@ -780,11 +785,20 @@ pub enum Message {
     /// What was typed, and whether it was added.
     EventAdded(String, Result<(), String>),
     TaskAdded(String, Result<(), String>, Option<Vec<tasks::Task>>),
-    /// A timer of this many minutes.
-    StartTimer(u64),
+    /// A timer this long, and its name (or none).
+    StartTimer(Duration, String),
     /// By when it ends: others may have ended meanwhile.
     StopTimer(Instant),
     TimerInput(String),
+    AlarmInput(String),
+    /// The alarm typed, set.
+    AddAlarm,
+    RemoveAlarm(u32),
+    AlarmDaily(u32, bool),
+    /// The connected headsets that switch between music and calls.
+    BtCards(Vec<audio::BtCard>),
+    /// A card set to a profile.
+    BtProfile(String, String),
     /// The extras read when the popup opens.
     Extras(Option<sys::Dns>, Option<(zbus::zvariant::OwnedObjectPath, bool, u8)>, Option<(String, u32, u32)>, Option<bool>),
     SetDns(sys::Dns),
@@ -1482,6 +1496,14 @@ impl App {
         state.at = Some(Instant::now());
         let command = card.command.clone();
         run(async move { Message::Script(id, script::run(command).await) })
+    }
+
+    /// The headsets' music/calls profiles, read only while their page shows.
+    fn read_bt_cards(&self) -> app::Task<Message> {
+        if self.popup.is_none() || self.page != Page::Bluetooth || !self.bt.devices.iter().any(|d| d.connected) {
+            return Task::none();
+        }
+        run(async { Message::BtCards(audio::bt_cards().await) })
     }
 
     /// Looking for Bluetooth devices started, or (if it runs) stopped.
@@ -2684,6 +2706,9 @@ impl cosmic::Application for App {
             timers: Vec::new(),
             ticked: (Instant::now(), jiff::Timestamp::now()),
             timer_input: String::new(),
+            alarms: if private() { Vec::new() } else { crate::config::load_alarms() },
+            alarm_input: String::new(),
+            bt_cards: Vec::new(),
             dns: None,
             charge_limit: None,
             charge_alert: sys::ChargeAlert::default(),
@@ -2958,6 +2983,7 @@ impl cosmic::Application for App {
                     self.details = None;
                     return run(async { Message::Details(sys::details().await) });
                 }
+                return self.read_bt_cards();
             }
             Message::OpenSettings(card) => {
                 crate::settings::open(card);
@@ -3370,7 +3396,7 @@ impl cosmic::Application for App {
                 let (then, wall_then) = std::mem::replace(&mut self.ticked, (now, wall));
                 let slept = Duration::try_from(wall.duration_since(wall_then)).unwrap_or_default().saturating_sub(now - then);
                 if slept > Duration::from_secs(5) {
-                    for (ends, _) in &mut self.timers {
+                    for (ends, _, _) in &mut self.timers {
                         *ends = ends.checked_sub(slept).unwrap_or(now);
                     }
                 }
@@ -3391,13 +3417,27 @@ impl cosmic::Application for App {
                         self.keep_notifications();
                     }
                 }
-                for (_, length) in self.timers.iter().filter(|(ends, _)| *ends <= now) {
-                    tasks.push(fire(desktop::notify(T.timer_done.to_string(), pomodoro::clock(*length))));
+                // A chime with a timer done (not in Do not disturb), and with an
+                // alarm (set to ring, so in it too); if sounds are on.
+                let mut chime = !self.dnd && self.timers.iter().any(|(ends, _, _)| *ends <= now);
+                for (_, length, name) in self.timers.iter().filter(|(ends, _, _)| *ends <= now) {
+                    let title = if name.is_empty() { T.timer_done.to_string() } else { crate::alarms::title(name) };
+                    tasks.push(fire(desktop::notify(title, pomodoro::clock(*length))));
                 }
-                if !self.dnd && self.timers.iter().any(|(ends, _)| *ends <= now) {
+                self.timers.retain(|(ends, _, _)| *ends > now);
+                // Alarms go by the wall clock: right after a suspend too.
+                if self.alarms.iter().any(|a| a.at <= wall.as_second()) {
+                    let rung = crate::alarms::ring(&mut self.alarms, &Zoned::now());
+                    crate::config::save_alarms(&self.alarms);
+                    chime |= !rung.is_empty();
+                    for a in rung {
+                        let title = if a.name.is_empty() { T.alarm.to_string() } else { crate::alarms::title(&a.name) };
+                        tasks.push(fire(desktop::notify(title, i18n::clock(a.time()))));
+                    }
+                }
+                if chime {
                     self.sound("complete");
                 }
-                self.timers.retain(|(ends, _)| *ends > now);
                 if self.note_changed.is_some_and(|at| at.elapsed() >= Duration::from_secs(1)) {
                     self.save_note();
                 }
@@ -3519,13 +3559,18 @@ impl cosmic::Application for App {
                 return self.settled(Source::Network);
             }
             Message::Bluetooth(bt) => {
+                // BlueZ talks often (signal strength while looking): the
+                // headsets' profiles read again only when one connects or goes.
+                let connected = |bt: &Bluetooth| bt.devices.iter().filter(|d| d.connected).map(|d| d.path.clone()).collect::<Vec<_>>();
+                let was = connected(&self.bt);
                 self.bt = bt.unwrap_or_default();
+                let cards = if connected(&self.bt) == was { Task::none() } else { self.read_bt_cards() };
                 // Turned off: BlueZ stopped looking by itself. On, with its page open: look.
                 if !self.bt.powered {
                     self.bt_looking = false;
                 }
                 let looking = self.discover(self.bt_looking || (self.page == Page::Bluetooth && self.popup.is_some() && self.bt.powered));
-                let settled = self.settled(Source::Bluetooth);
+                let settled = Task::batch([self.settled(Source::Bluetooth), cards]);
                 return match looking {
                     Some(looking) => Task::batch([looking, settled]),
                     None => settled,
@@ -3567,6 +3612,8 @@ impl cosmic::Application for App {
                 if std::mem::take(&mut self.audio_dirty) {
                     return self.update(Message::AudioChanged);
                 }
+                // A headset's profile changed elsewhere, or it came or went.
+                return self.read_bt_cards();
             }
             Message::Media(media) => {
                 self.media = if private() { None } else { media };
@@ -4040,15 +4087,46 @@ impl cosmic::Application for App {
                 });
             }
             Message::TimerInput(input) => {
-                // Digits only, a day at most.
-                self.timer_input = input.chars().filter(char::is_ascii_digit).take(4).collect();
+                // Minutes and a name: "10 pasta".
+                self.timer_input = input.chars().take(40).collect();
             }
-            Message::StartTimer(minutes) => {
+            Message::StartTimer(length, name) => {
                 self.timer_input.clear();
-                let length = Duration::from_secs(minutes * 60);
-                self.timers.push((Instant::now() + length, length));
+                self.timers.push((Instant::now() + length, length, name));
             }
-            Message::StopTimer(ends) => self.timers.retain(|(e, _)| *e != ends),
+            Message::StopTimer(ends) => self.timers.retain(|(e, _, _)| *e != ends),
+            Message::AlarmInput(input) => self.alarm_input = input.chars().take(40).collect(),
+            Message::AddAlarm => {
+                if let Some((time, name)) = crate::alarms::alarm(&self.alarm_input) {
+                    self.alarm_input.clear();
+                    let id = self.alarms.iter().map(|a| a.id + 1).max().unwrap_or(0);
+                    let at = crate::alarms::next(time, &Zoned::now()).as_second();
+                    self.alarms.push(crate::alarms::Alarm { id, hour: time.hour(), minute: time.minute(), name, daily: false, at });
+                    self.alarms.sort_by_key(|a| a.at);
+                    crate::config::save_alarms(&self.alarms);
+                }
+            }
+            Message::RemoveAlarm(id) => {
+                self.alarms.retain(|a| a.id != id);
+                crate::config::save_alarms(&self.alarms);
+            }
+            Message::AlarmDaily(id, daily) => {
+                if let Some(a) = self.alarms.iter_mut().find(|a| a.id == id) {
+                    a.daily = daily;
+                    crate::config::save_alarms(&self.alarms);
+                }
+            }
+            Message::BtCards(cards) => self.bt_cards = cards,
+            Message::BtProfile(card, profile) => {
+                // Shown switched at once; the card's change reads it back.
+                if let Some(c) = self.bt_cards.iter_mut().find(|c| c.name == card) {
+                    c.calling = profile == c.calls;
+                }
+                return run(async move {
+                    audio::set_card_profile(card, profile).await;
+                    Message::BtCards(audio::bt_cards().await)
+                });
+            }
             Message::OpenUrl(url) => {
                 crate::host::spawn("xdg-open", &[url.as_str()]);
                 return self.close();
@@ -4474,8 +4552,19 @@ impl cosmic::Application for App {
             .filter(|d| d.connected)
             .map(|d| d.battery.map_or(d.name.clone(), |b| format!("{} {b}%", d.name)))
             .collect();
-        if !connected.is_empty() {
-            icons.push(tip(icon("bluetooth-active-symbolic", Shade::Plain), connected.join(", ")));
+        // Headphones with a battery: their charge, in place of the Bluetooth icon.
+        let headphones = self.bt.devices.iter().filter(|d| d.connected && d.headphones).find_map(|d| d.battery);
+        match headphones.filter(|_| self.prefs.bt_battery_panel) {
+            Some(b) => {
+                let shown = widget::Row::new()
+                    .spacing(4)
+                    .align_y(Alignment::Center)
+                    .push(icon("audio-headphones-symbolic", if b <= 15 { Shade::Alert } else { Shade::Plain }))
+                    .push(applet.text(format!("{b}%")));
+                icons.push(tip(shown.into(), connected.join(", ")));
+            }
+            None if !connected.is_empty() => icons.push(tip(icon("bluetooth-active-symbolic", Shade::Plain), connected.join(", "))),
+            None => {}
         }
         let output = self.audio.outputs.iter().find(|o| o.default).map_or("", |o| o.description.as_str());
         let speaker = if self.audio.muted {

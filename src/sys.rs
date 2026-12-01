@@ -402,6 +402,8 @@ pub struct BtDevice {
     pub icon: String,
     pub connected: bool,
     pub battery: Option<u8>,
+    /// Headphones or a headset.
+    pub headphones: bool,
 }
 
 type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
@@ -439,10 +441,17 @@ pub async fn bluetooth() -> zbus::Result<Bluetooth> {
             if !paired && string(device, "Name").is_none() {
                 continue;
             }
+            let icon = string(device, "Icon").unwrap_or_else(|| "bluetooth".into());
+            // Without the icon, by its class: audio (major 4), and a headset,
+            // hands-free or headphones (minor 1, 2, 6).
+            let class = device.get("Class").and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
+            let headphones = matches!(icon.as_str(), "audio-headset" | "audio-headphones")
+                || ((class >> 8) & 0x1f == 4 && matches!((class >> 2) & 0x3f, 1 | 2 | 6));
             (if paired { &mut bt.devices } else { &mut bt.found }).push(BtDevice {
                 path: path.clone(),
                 name: string(device, "Alias").or_else(|| string(device, "Name")).unwrap_or_default(),
-                icon: string(device, "Icon").unwrap_or_else(|| "bluetooth".into()),
+                headphones,
+                icon,
                 connected: flag(device, "Connected"),
                 battery: ifaces
                     .get("org.bluez.Battery1")

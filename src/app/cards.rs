@@ -1696,32 +1696,60 @@ impl App {
         }
         let presets = [5u64, 10, 15, 30].into_iter().fold(
             widget::Row::new().spacing(4).align_y(Alignment::Center).push(icon::from_name("alarm-symbolic").size(18)),
-            |row, minutes| row.push(button::text(format!("{minutes} min")).on_press(Message::StartTimer(minutes))),
+            |row, minutes| row.push(button::text(format!("{minutes} min")).on_press(Message::StartTimer(Duration::from_secs(minutes * 60), String::new()))),
         );
-        // Any other length, in minutes.
-        let minutes = self.timer_input.trim().parse::<u64>().ok().filter(|m| (1..=24 * 60).contains(m));
+        // Any other length, in minutes, maybe with a name: "10 pasta".
+        let start = crate::alarms::timer(&self.timer_input).map(|(length, name)| Message::StartTimer(length, name));
         let custom = widget::Row::new()
             .spacing(8)
             .align_y(Alignment::Center)
             .push(
-                widget::text_input("", self.timer_input.as_str())
+                widget::text_input(T.timer_hint, self.timer_input.as_str())
                     .on_input(Message::TimerInput)
-                    .on_submit_maybe(minutes.map(|m| move |_| Message::StartTimer(m)))
-                    .width(Length::Fixed(90.0)),
+                    .on_submit_maybe(start.clone().map(|m| move |_| m.clone()))
+                    .width(Length::Fill),
             )
-            .push(text::caption("min").width(Length::Fill))
-            .push(button::icon(icon::from_name("media-playback-start-symbolic")).padding(6).on_press_maybe(minutes.map(Message::StartTimer)));
+            .push(button::icon(icon::from_name("media-playback-start-symbolic")).padding(6).on_press_maybe(start));
         column = column.push(presets).push(custom);
         let now = Instant::now();
-        for (ends, length) in &self.timers {
+        for (ends, length, name) in &self.timers {
             let left = ends.saturating_duration_since(now);
             column = column.push(
                 widget::Row::new()
                     .spacing(8)
                     .align_y(Alignment::Center)
                     .push(text::body(pomodoro::clock(left)))
+                    .push_maybe((!name.is_empty()).then(|| text::body(name.clone())))
                     .push(widget::determinate_linear(1.0 - left.as_secs_f32() / length.as_secs_f32().max(1.0)).width(Length::Fill))
                     .push(button::icon(icon::from_name("window-close-symbolic")).padding(4).on_press(Message::StopTimer(*ends))),
+            );
+        }
+        // Alarms at a time of day: "7:30 wake up".
+        let add = crate::alarms::alarm(&self.alarm_input).is_some().then_some(Message::AddAlarm);
+        column = column.push(
+            widget::Row::new()
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .push(icon::from_name("notification-symbolic").size(18))
+                .push(
+                    widget::text_input(T.alarm_hint, self.alarm_input.as_str())
+                        .on_input(Message::AlarmInput)
+                        .on_submit_maybe(add.clone().map(|m| move |_| m.clone()))
+                        .width(Length::Fill),
+                )
+                .push(button::icon(icon::from_name("list-add-symbolic")).padding(6).on_press_maybe(add)),
+        );
+        for a in &self.alarms {
+            column = column.push(
+                widget::Row::new()
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(icon::from_name("notification-symbolic").size(16))
+                    .push(text::body(i18n::clock(a.time())))
+                    .push(text::body(a.name.clone()).width(Length::Fill))
+                    .push(text::caption(T.every_day))
+                    .push(widget::toggler(a.daily).on_toggle({ let id = a.id; move |on| Message::AlarmDaily(id, on) }))
+                    .push(button::icon(icon::from_name("window-close-symbolic")).padding(4).on_press(Message::RemoveAlarm(a.id))),
             );
         }
         column.into()

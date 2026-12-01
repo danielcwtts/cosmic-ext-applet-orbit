@@ -2,6 +2,7 @@
 
 mod agent;
 mod air;
+mod alarms;
 mod app;
 mod audio;
 mod autoscene;
