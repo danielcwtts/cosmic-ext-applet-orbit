@@ -329,3 +329,4 @@ keyboard-shortcut = Drecera de teclat
 shortcut-command = Obre l'Orbit des del teclat
 shortcut-hint = A la Configuració del COSMIC, afegiu una drecera personalitzada que executi aquesta ordre. A la finestra emergent, Tab es mou entre botons, Enter en prem un i Esc torna enrere.
 open-shortcuts = Dreceres…
+phone-send-files = Send files

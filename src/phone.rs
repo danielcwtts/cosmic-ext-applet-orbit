@@ -7,7 +7,10 @@ use std::{collections::HashMap, time::Duration};
 
 use cosmic::iced::{Subscription, stream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use zbus::{MatchRule, MessageStream, zvariant::OwnedValue};
+use zbus::{
+    MatchRule, MessageStream,
+    zvariant::{OwnedValue, Value},
+};
 
 /// The daemon's name: older releases took the first, newer ones the second.
 const SERVICES: [&str; 2] = ["org.kde.kdeconnect", "org.kde.kdeconnect.daemon"];
@@ -85,6 +88,24 @@ pub async fn send(id: String, plugin: &'static str, method: &'static str, text: 
     if let Err(err) = result.await {
         tracing::warn!("kdeconnect {plugin} {method}: {err}");
     }
+}
+
+/// Sends files to a device, picked in the desktop portal's file chooser.
+/// Ok also when the user cancelled.
+pub async fn send_files(id: String, title: &str) -> Result<(), String> {
+    let conn = crate::bus::session().await.map_err(|e| e.to_string())?;
+    let service = service(&conn).await.ok_or(crate::i18n::T.phone_not_running)?;
+    let options = |token| HashMap::from([("handle_token", Value::from(token)), ("multiple", Value::from(true))]);
+    let picked = crate::bus::portal("org.freedesktop.portal.FileChooser", "OpenFile", |token| ("", title, options(token))).await?;
+    let uris = picked.and_then(|r| Vec::<String>::try_from(r.get("uris")?.try_clone().ok()?).ok()).unwrap_or_default();
+    let path = format!("{ROOT}/devices/{id}/share");
+    // One by one: shareUrls came later than shareUrl.
+    for uri in uris {
+        conn.call_method(Some(service), path.as_str(), Some("org.kde.kdeconnect.device.share"), "shareUrl", &(uri,))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Dismisses a notification on the phone.

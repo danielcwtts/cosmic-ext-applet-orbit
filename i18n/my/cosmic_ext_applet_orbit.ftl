@@ -329,3 +329,4 @@ keyboard-shortcut = ကီးဘုတ် ဖြတ်လမ်း
 shortcut-command = ကီးဘုတ်မှ Orbit ကို ဖွင့်ရန်
 shortcut-hint = COSMIC ဆက်တင်များတွင် ဤအမိန့်ကို လုပ်ဆောင်သည့် စိတ်ကြိုက် ဖြတ်လမ်းတစ်ခု ထည့်ပါ။ ပေါ့ပ်အပ်တွင် Tab က ခလုတ်များကြား ရွှေ့ပေးပြီး Enter က တစ်ခုကို နှိပ်ပေး၍ Esc က နောက်သို့ ပြန်သွားသည်။
 open-shortcuts = ဖြတ်လမ်းများ…
+phone-send-files = Send files

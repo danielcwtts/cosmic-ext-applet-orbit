@@ -585,6 +585,8 @@ pub enum Message {
     /// The clipboard read, to send to the device as text.
     PhoneClipboard(String),
     PhoneShareText(String, Option<String>),
+    /// Files to pick and send to the device.
+    PhoneSendFiles(String),
     /// A phone notification, by its object.
     PhoneDismiss(String),
     Ended(Vec<dev::Port>, bool, Vec<dev::Process>),
@@ -2866,6 +2868,16 @@ impl cosmic::Application for App {
                 return fire(phone::send(id, "share", "shareText", Some(text)));
             }
             Message::PhoneShareText(..) => {}
+            Message::PhoneSendFiles(_) if private() => {}
+            // The popup's out of the way of the file chooser first.
+            Message::PhoneSendFiles(id) => {
+                return self.close().chain(fire(async move {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                    if let Err(err) = phone::send_files(id, T.phone_send_files).await {
+                        desktop::notify(T.phone_send_files.to_string(), err).await;
+                    }
+                }));
+            }
             Message::PhoneDismiss(path) => {
                 if let Some(devices) = self.phone.as_mut() {
                     devices.iter_mut().for_each(|d| d.notifications.retain(|n| n.path != path));

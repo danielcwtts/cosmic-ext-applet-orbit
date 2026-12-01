@@ -329,3 +329,4 @@ keyboard-shortcut = 鍵盤快捷鍵
 shortcut-command = 用鍵盤開啟 Orbit
 shortcut-hint = 在 COSMIC 設定中新增執行此指令的自訂快捷鍵。在彈出視窗中，Tab 可在按鈕間移動，Enter 按下按鈕，Esc 返回。
 open-shortcuts = 快捷鍵…
+phone-send-files = Send files
