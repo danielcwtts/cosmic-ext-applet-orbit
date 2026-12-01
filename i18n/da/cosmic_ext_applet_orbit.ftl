@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Hver dag
 timer-hint = Minutter og et navn: 10 pasta
 alarm-hint = Alarm kl.: 7:30 stå op
+suspend = Hviletilstand
+log-out = Log ud
+lock = Lås
+account-settings = Kontoindstillinger…

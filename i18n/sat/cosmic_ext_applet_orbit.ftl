@@ -391,3 +391,7 @@ alarm = ᱟᱞᱟᱨᱢ
 every-day = ᱡᱷᱚᱛᱚ ᱢᱟᱦᱟᱸ
 timer-hint = ᱴᱤᱯᱤᱡ ᱟᱨ ᱧᱩᱛᱩᱢ: 10 ᱯᱟᱥᱛᱟ
 alarm-hint = ᱟᱞᱟᱨᱢ ᱚᱠᱛᱚ: 7:30 ᱵᱮᱨᱮᱫ
+suspend = ᱛᱷᱤᱨ ᱢᱮ
+log-out = ᱚᱰᱚᱠ ᱢᱮ
+lock = ᱞᱚᱠ
+account-settings = ᱮᱠᱟᱣᱩᱱᱴ ᱥᱮᱴᱤᱝ…

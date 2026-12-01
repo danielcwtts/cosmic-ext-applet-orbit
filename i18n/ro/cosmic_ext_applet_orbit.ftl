@@ -391,3 +391,7 @@ alarm = Alarmă
 every-day = În fiecare zi
 timer-hint = Minute și un nume: 10 paste
 alarm-hint = Alarmă la: 7:30 trezirea
+suspend = Suspendă
+log-out = Deconectare
+lock = Blochează
+account-settings = Setările contului…

@@ -391,3 +391,7 @@ alarm = Budzik
 every-day = Codziennie
 timer-hint = Minuty i nazwa: 10 makaron
 alarm-hint = Budzik o: 7:30 pobudka
+suspend = Uśpij
+log-out = Wyloguj się
+lock = Zablokuj
+account-settings = Ustawienia konta…

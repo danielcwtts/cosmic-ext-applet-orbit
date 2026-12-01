@@ -391,3 +391,7 @@ alarm = ಅಲಾರಂ
 every-day = ಪ್ರತಿದಿನ
 timer-hint = ನಿಮಿಷಗಳು ಮತ್ತು ಹೆಸರು: 10 ಪಾಸ್ತಾ
 alarm-hint = ಅಲಾರಂ ಸಮಯ: 7:30 ಏಳುವುದು
+suspend = ಅಮಾನತು
+log-out = ಲಾಗ್ ಔಟ್
+lock = ಲಾಕ್ ಮಾಡಿ
+account-settings = ಖಾತೆ ಸೆಟ್ಟಿಂಗ್‌ಗಳು…

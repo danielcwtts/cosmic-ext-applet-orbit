@@ -391,3 +391,7 @@ alarm = Alarme
 every-day = Todos os dias
 timer-hint = Minutos e um nome: 10 macarrão
 alarm-hint = Alarme às: 7:30 acordar
+suspend = Suspender
+log-out = Sair
+lock = Bloquear
+account-settings = Configurações da conta…

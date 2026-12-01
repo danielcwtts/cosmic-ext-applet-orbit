@@ -391,3 +391,7 @@ alarm = Alarma
 every-day = Egunero
 timer-hint = Minutuak eta izen bat: 10 pasta
 alarm-hint = Alarma ordu honetan: 7:30 esnatu
+suspend = Eseki
+log-out = Amaitu saioa
+lock = Blokeatu
+account-settings = Kontuaren ezarpenak…

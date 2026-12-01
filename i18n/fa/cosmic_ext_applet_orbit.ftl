@@ -391,3 +391,7 @@ alarm = زنگ هشدار
 every-day = هر روز
 timer-hint = دقیقه و یک نام: 10 ماکارونی
 alarm-hint = زنگ در ساعت: 7:30 بیدار شدن
+suspend = تعلیق
+log-out = خروج
+lock = قفل
+account-settings = تنظیمات حساب…

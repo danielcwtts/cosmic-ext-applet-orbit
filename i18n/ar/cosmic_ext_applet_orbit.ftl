@@ -391,3 +391,7 @@ alarm = المنبّه
 every-day = كل يوم
 timer-hint = الدقائق واسم: 10 معكرونة
 alarm-hint = المنبّه عند: 7:30 الاستيقاظ
+suspend = تعليق
+log-out = تسجيل الخروج
+lock = قفل
+account-settings = إعدادات الحساب…

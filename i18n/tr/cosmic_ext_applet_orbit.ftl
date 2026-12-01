@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Her gün
 timer-hint = Dakika ve bir ad: 10 makarna
 alarm-hint = Alarm saati: 7:30 kalk
+suspend = Askıya al
+log-out = Oturumu kapat
+lock = Kilitle
+account-settings = Hesap ayarları…

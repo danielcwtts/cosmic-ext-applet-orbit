@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Every day
 timer-hint = Minutes and a name: 10 pasta
 alarm-hint = Alarm at: 7:30 wake up
+suspend = Suspend
+log-out = Log out
+lock = Lock
+account-settings = Account settings…

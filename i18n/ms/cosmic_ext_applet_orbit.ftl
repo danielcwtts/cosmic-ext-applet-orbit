@@ -391,3 +391,7 @@ alarm = Penggera
 every-day = Setiap hari
 timer-hint = Minit dan nama: 10 pasta
 alarm-hint = Penggera pada: 7:30 bangun
+suspend = Tangguh
+log-out = Log keluar
+lock = Kunci
+account-settings = Tetapan akaun…

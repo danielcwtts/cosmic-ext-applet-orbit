@@ -391,3 +391,7 @@ alarm = Аларм
 every-day = Сваки дан
 timer-hint = Минути и назив: 10 тестенина
 alarm-hint = Аларм у: 7:30 устајање
+suspend = Обустави
+log-out = Одјави се
+lock = Закључај
+account-settings = Подешавања налога…

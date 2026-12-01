@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Elke dag
 timer-hint = Minute en ’n naam: 10 pasta
 alarm-hint = Alarm om: 7:30 opstaan
+suspend = Sluimer
+log-out = Meld af
+lock = Sluit
+account-settings = Rekeninginstellings…

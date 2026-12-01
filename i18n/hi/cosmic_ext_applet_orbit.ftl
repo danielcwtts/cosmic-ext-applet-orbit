@@ -391,3 +391,7 @@ alarm = अलार्म
 every-day = हर दिन
 timer-hint = मिनट और नाम: 10 पास्ता
 alarm-hint = अलार्म का समय: 7:30 उठना
+suspend = निलंबित करें
+log-out = लॉग आउट
+lock = लॉक करें
+account-settings = खाता सेटिंग…

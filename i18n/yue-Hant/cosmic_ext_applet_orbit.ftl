@@ -391,3 +391,7 @@ alarm = 鬧鐘
 every-day = 每日
 timer-hint = 分鐘同名稱：10 意粉
 alarm-hint = 鬧鐘時間：7:30 起身
+suspend = 暫停
+log-out = 登出
+lock = 鎖定
+account-settings = 帳戶設定…

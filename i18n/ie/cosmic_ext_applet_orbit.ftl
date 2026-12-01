@@ -391,3 +391,7 @@ alarm = Alarma
 every-day = Chascun die
 timer-hint = Minutes e un nómine: 10 pasta
 alarm-hint = Alarma a: 7:30 levar se
+suspend = Suspender
+log-out = Cluder session
+lock = Serrar
+account-settings = Parametres del conto…

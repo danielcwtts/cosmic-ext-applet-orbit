@@ -391,3 +391,7 @@ alarm = ਅਲਾਰਮ
 every-day = ਹਰ ਦਿਨ
 timer-hint = ਮਿੰਟ ਅਤੇ ਨਾਮ: 10 ਪਾਸਤਾ
 alarm-hint = ਅਲਾਰਮ ਸਮਾਂ: 7:30 ਉੱਠਣਾ
+suspend = ਮੁਅੱਤਲ ਕਰੋ
+log-out = ਲੌਗ ਆਉਟ
+lock = ਲੌਕ ਕਰੋ
+account-settings = ਖਾਤਾ ਸੈਟਿੰਗਾਂ…

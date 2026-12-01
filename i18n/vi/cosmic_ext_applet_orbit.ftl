@@ -391,3 +391,7 @@ alarm = Báo thức
 every-day = Hằng ngày
 timer-hint = Số phút và tên: 10 mì
 alarm-hint = Báo thức lúc: 7:30 dậy
+suspend = Tạm ngưng
+log-out = Đăng xuất
+lock = Khóa
+account-settings = Cài đặt tài khoản…

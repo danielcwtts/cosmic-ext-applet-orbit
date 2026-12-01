@@ -391,3 +391,7 @@ alarm = アラーム
 every-day = 毎日
 timer-hint = 分数と名前: 10 パスタ
 alarm-hint = アラーム時刻: 7:30 起床
+suspend = サスペンド
+log-out = ログアウト
+lock = ロック
+account-settings = アカウント設定…

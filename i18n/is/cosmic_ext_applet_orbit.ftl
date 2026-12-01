@@ -391,3 +391,7 @@ alarm = Vekjari
 every-day = Á hverjum degi
 timer-hint = Mínútur og heiti: 10 pasta
 alarm-hint = Vekjari kl.: 7:30 fara á fætur
+suspend = Svæfa
+log-out = Skrá út
+lock = Læsa
+account-settings = Stillingar aðgangs…

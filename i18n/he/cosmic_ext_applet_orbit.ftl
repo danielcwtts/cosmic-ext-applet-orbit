@@ -391,3 +391,7 @@ alarm = שעון מעורר
 every-day = כל יום
 timer-hint = דקות ושם: 10 פסטה
 alarm-hint = שעון מעורר: 7:30 קימה
+suspend = השהיה
+log-out = התנתקות
+lock = נעילה
+account-settings = הגדרות חשבון…

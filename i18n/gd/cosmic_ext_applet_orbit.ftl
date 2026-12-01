@@ -391,3 +391,7 @@ alarm = Caismeachd
 every-day = Gach latha
 timer-hint = Mionaidean is ainm: 10 pasta
 alarm-hint = Caismeachd aig: 7:30 èirigh
+suspend = Cuir na dhàil
+log-out = Clàraich a-mach
+lock = Glais
+account-settings = Roghainnean a’ chunntais…

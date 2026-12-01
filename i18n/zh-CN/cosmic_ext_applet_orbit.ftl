@@ -391,3 +391,7 @@ alarm = 闹钟
 every-day = 每天
 timer-hint = 分钟和名称：10 意面
 alarm-hint = 闹钟时间：7:30 起床
+suspend = 挂起
+log-out = 注销
+lock = 锁定
+account-settings = 账户设置…

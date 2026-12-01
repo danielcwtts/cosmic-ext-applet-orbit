@@ -391,3 +391,7 @@ alarm = Aláram
 every-day = Gach lá
 timer-hint = Nóiméid agus ainm: 10 pasta
 alarm-hint = Aláram ag: 7:30 éirí
+suspend = Cuir ar fionraí
+log-out = Logáil amach
+lock = Glasáil
+account-settings = Socruithe an chuntais…

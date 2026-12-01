@@ -391,3 +391,7 @@ alarm = অ্যালার্ম
 every-day = প্রতিদিন
 timer-hint = মিনিট ও একটি নাম: 10 পাস্তা
 alarm-hint = অ্যালার্মের সময়: 7:30 ঘুম থেকে ওঠা
+suspend = স্থগিত
+log-out = লগ আউট
+lock = লক করুন
+account-settings = অ্যাকাউন্ট সেটিংস…

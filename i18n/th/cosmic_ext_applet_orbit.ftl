@@ -391,3 +391,7 @@ alarm = นาฬิกาปลุก
 every-day = ทุกวัน
 timer-hint = นาทีและชื่อ: 10 พาสต้า
 alarm-hint = ปลุกเวลา: 7:30 ตื่นนอน
+suspend = พักเครื่อง
+log-out = ออกจากระบบ
+lock = ล็อก
+account-settings = การตั้งค่าบัญชี…

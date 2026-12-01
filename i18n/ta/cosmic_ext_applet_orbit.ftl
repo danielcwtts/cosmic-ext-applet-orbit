@@ -391,3 +391,7 @@ alarm = அலாரம்
 every-day = தினமும்
 timer-hint = நிமிடங்களும் பெயரும்: 10 பாஸ்தா
 alarm-hint = அலாரம் நேரம்: 7:30 எழுதல்
+suspend = இடைநிறுத்து
+log-out = வெளியேறு
+lock = பூட்டு
+account-settings = கணக்கு அமைப்புகள்…

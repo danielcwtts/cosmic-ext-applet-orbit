@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Saben dina
 timer-hint = Menit lan jeneng: 10 pasta
 alarm-hint = Alarm jam: 7:30 tangi
+suspend = Suspend
+log-out = Metu
+lock = Kunci
+account-settings = Setelan akun…

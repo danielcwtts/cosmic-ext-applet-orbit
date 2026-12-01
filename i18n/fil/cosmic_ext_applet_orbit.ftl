@@ -391,3 +391,7 @@ alarm = Alarma
 every-day = Araw-araw
 timer-hint = Minuto at pangalan: 10 pasta
 alarm-hint = Alarma sa: 7:30 gising
+suspend = I-suspend
+log-out = Mag-log out
+lock = I-lock
+account-settings = Mga setting ng account…

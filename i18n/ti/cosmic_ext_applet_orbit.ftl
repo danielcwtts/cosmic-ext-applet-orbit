@@ -391,3 +391,7 @@ alarm = መተስኢ
 every-day = መዓልታዊ
 timer-hint = ደቓይቕን ስምን: 10 ፓስታ
 alarm-hint = መተስኢ ሰዓት: 7:30 ምትሳእ
+suspend = ኣቋርጽ
+log-out = ውጻእ
+lock = ዓጽው
+account-settings = ቅጥዕታት ሕሳብ…

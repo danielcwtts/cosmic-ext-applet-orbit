@@ -391,3 +391,7 @@ alarm = അലാറം
 every-day = എല്ലാ ദിവസവും
 timer-hint = മിനിറ്റും പേരും: 10 പാസ്ത
 alarm-hint = അലാറം സമയം: 7:30 ഉണരുക
+suspend = സസ്പെൻഡ്
+log-out = ലോഗ് ഔട്ട്
+lock = ലോക്ക് ചെയ്യുക
+account-settings = അക്കൗണ്ട് ക്രമീകരണങ്ങൾ…

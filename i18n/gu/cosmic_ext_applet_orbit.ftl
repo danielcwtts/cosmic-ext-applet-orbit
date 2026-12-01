@@ -391,3 +391,7 @@ alarm = એલાર્મ
 every-day = દરરોજ
 timer-hint = મિનિટ અને નામ: 10 પાસ્તા
 alarm-hint = એલાર્મ સમય: 7:30 ઊઠવું
+suspend = સ્થગિત કરો
+log-out = લૉગ આઉટ
+lock = લૉક કરો
+account-settings = એકાઉન્ટ સેટિંગ્સ…

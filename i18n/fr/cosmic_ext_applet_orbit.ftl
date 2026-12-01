@@ -391,3 +391,7 @@ alarm = Alarme
 every-day = Tous les jours
 timer-hint = Minutes et un nom : 10 pâtes
 alarm-hint = Alarme à : 7:30 lever
+suspend = Mettre en veille
+log-out = Se déconnecter
+lock = Verrouiller
+account-settings = Paramètres du compte…

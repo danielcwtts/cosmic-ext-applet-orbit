@@ -391,3 +391,7 @@ alarm = 알람
 every-day = 매일
 timer-hint = 분과 이름: 10 파스타
 alarm-hint = 알람 시각: 7:30 기상
+suspend = 대기 모드
+log-out = 로그아웃
+lock = 잠금
+account-settings = 계정 설정…

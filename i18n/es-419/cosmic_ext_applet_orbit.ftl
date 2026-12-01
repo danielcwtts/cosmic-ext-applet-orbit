@@ -391,3 +391,7 @@ alarm = Alarma
 every-day = Todos los días
 timer-hint = Minutos y un nombre: 10 pasta
 alarm-hint = Alarma a las: 7:30 despertar
+suspend = Suspender
+log-out = Cerrar sesión
+lock = Bloquear
+account-settings = Configuración de la cuenta…

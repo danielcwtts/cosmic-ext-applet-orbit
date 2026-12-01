@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Her roj
 timer-hint = Deqe û nav: 10 makarne
 alarm-hint = Alarm di: 7:30 şiyarbûn
+suspend = Rawestîne
+log-out = Derkeve
+lock = Kilît bike
+account-settings = Mîhengên hesabê…

@@ -391,3 +391,7 @@ alarm = მაღვიძარა
 every-day = ყოველდღე
 timer-hint = წუთები და სახელი: 10 მაკარონი
 alarm-hint = მაღვიძარა: 7:30 ადგომა
+suspend = შეჩერება
+log-out = გასვლა
+lock = ჩაკეტვა
+account-settings = ანგარიშის პარამეტრები…

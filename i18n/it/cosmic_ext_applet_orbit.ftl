@@ -391,3 +391,7 @@ alarm = Sveglia
 every-day = Ogni giorno
 timer-hint = Minuti e un nome: 10 pasta
 alarm-hint = Sveglia alle: 7:30 alzarsi
+suspend = Sospendi
+log-out = Esci
+lock = Blocca
+account-settings = Impostazioni account…

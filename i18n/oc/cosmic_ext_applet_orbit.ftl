@@ -391,3 +391,7 @@ alarm = Alarma
 every-day = Cada jorn
 timer-hint = Minutas e un nom: 10 pastas
 alarm-hint = Alarma a: 7:30 levar
+suspend = Metre en velha
+log-out = Se desconnectar
+lock = Verrolhar
+account-settings = Paramètres del compte…

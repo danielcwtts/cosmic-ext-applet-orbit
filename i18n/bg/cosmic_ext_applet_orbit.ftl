@@ -391,3 +391,7 @@ alarm = Аларма
 every-day = Всеки ден
 timer-hint = Минути и име: 10 паста
 alarm-hint = Аларма в: 7:30 ставане
+suspend = Приспиване
+log-out = Изход
+lock = Заключване
+account-settings = Настройки на профила…

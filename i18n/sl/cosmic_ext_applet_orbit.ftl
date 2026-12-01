@@ -391,3 +391,7 @@ alarm = Budilka
 every-day = Vsak dan
 timer-hint = Minute in ime: 10 testenine
 alarm-hint = Budilka ob: 7:30 vstajanje
+suspend = V pripravljenost
+log-out = Odjava
+lock = Zakleni
+account-settings = Nastavitve računa…

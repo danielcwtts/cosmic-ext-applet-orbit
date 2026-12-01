@@ -391,3 +391,7 @@ alarm = Vekilo
 every-day = Ĉiutage
 timer-hint = Minutoj kaj nomo: 10 pasto
 alarm-hint = Vekilo je: 7:30 ellitiĝi
+suspend = Paŭzigi
+log-out = Elsaluti
+lock = Ŝlosi
+account-settings = Kontaj agordoj…

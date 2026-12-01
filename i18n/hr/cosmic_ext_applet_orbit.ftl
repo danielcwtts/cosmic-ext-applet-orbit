@@ -391,3 +391,7 @@ alarm = Alarm
 every-day = Svaki dan
 timer-hint = Minute i naziv: 10 tjestenina
 alarm-hint = Alarm u: 7:30 ustajanje
+suspend = Suspendiraj
+log-out = Odjava
+lock = Zaključaj
+account-settings = Postavke računa…

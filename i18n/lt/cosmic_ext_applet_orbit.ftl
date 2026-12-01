@@ -391,3 +391,7 @@ alarm = Žadintuvas
 every-day = Kasdien
 timer-hint = Minutės ir pavadinimas: 10 makaronai
 alarm-hint = Žadintuvas: 7:30 kėlimasis
+suspend = Užmigdyti
+log-out = Atsijungti
+lock = Užrakinti
+account-settings = Paskyros nustatymai…

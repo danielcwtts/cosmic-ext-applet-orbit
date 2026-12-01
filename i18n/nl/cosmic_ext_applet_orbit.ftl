@@ -391,3 +391,7 @@ alarm = Wekker
 every-day = Elke dag
 timer-hint = Minuten en een naam: 10 pasta
 alarm-hint = Wekker om: 7:30 opstaan
+suspend = Slaapstand
+log-out = Afmelden
+lock = Vergrendelen
+account-settings = Accountinstellingen…

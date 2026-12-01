@@ -391,3 +391,7 @@ alarm = Äratus
 every-day = Iga päev
 timer-hint = Minutid ja nimi: 10 pasta
 alarm-hint = Äratus kell: 7:30 ärkamine
+suspend = Uinak
+log-out = Logi välja
+lock = Lukusta
+account-settings = Konto seaded…

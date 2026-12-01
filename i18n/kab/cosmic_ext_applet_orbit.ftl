@@ -391,3 +391,7 @@ alarm = Asmekti
 every-day = Yal ass
 timer-hint = Tisdatin d yisem: 10 lmeqqarun
 alarm-hint = Asmekti ɣef: 7:30 akker
+suspend = Seḥbes
+log-out = Ffeɣ
+lock = Sekkeṛ
+account-settings = Iɣewwaṛen n umiḍan…

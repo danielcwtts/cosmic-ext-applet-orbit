@@ -391,3 +391,7 @@ alarm = Budík
 every-day = Každý den
 timer-hint = Minuty a název: 10 těstoviny
 alarm-hint = Budík v: 7:30 vstávat
+suspend = Uspat
+log-out = Odhlásit se
+lock = Zamknout
+account-settings = Nastavení účtu…

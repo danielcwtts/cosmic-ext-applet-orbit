@@ -391,3 +391,7 @@ alarm = 鬧鐘
 every-day = 每天
 timer-hint = 分鐘和名稱：10 義大利麵
 alarm-hint = 鬧鐘時間：7:30 起床
+suspend = 暫停
+log-out = 登出
+lock = 鎖定
+account-settings = 帳號設定…

@@ -391,3 +391,7 @@ alarm = Herätys
 every-day = Joka päivä
 timer-hint = Minuutit ja nimi: 10 pasta
 alarm-hint = Herätys klo: 7:30 ylös
+suspend = Valmiustila
+log-out = Kirjaudu ulos
+lock = Lukitse
+account-settings = Tilin asetukset…

@@ -391,3 +391,7 @@ alarm = Ébresztő
 every-day = Minden nap
 timer-hint = Perc és név: 10 tészta
 alarm-hint = Ébresztés: 7:30 kelés
+suspend = Felfüggesztés
+log-out = Kijelentkezés
+lock = Zárolás
+account-settings = Fiókbeállítások…

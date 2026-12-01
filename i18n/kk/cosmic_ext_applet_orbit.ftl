@@ -391,3 +391,7 @@ alarm = Оятқыш
 every-day = Күн сайын
 timer-hint = Минуттар мен атау: 10 макарон
 alarm-hint = Оятқыш уақыты: 7:30 ояну
+suspend = Ұйықтату
+log-out = Шығу
+lock = Құлыптау
+account-settings = Тіркелгі баптаулары…

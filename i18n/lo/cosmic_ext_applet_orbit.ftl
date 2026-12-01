@@ -391,3 +391,7 @@ alarm = ໂມງປຸກ
 every-day = ທຸກມື້
 timer-hint = ນາທີ ແລະ ຊື່: 10 ພາສຕ້າ
 alarm-hint = ໂມງປຸກເວລາ: 7:30 ຕື່ນນອນ
+suspend = ພັກເຄື່ອງ
+log-out = ອອກຈາກລະບົບ
+lock = ລັອກ
+account-settings = ການຕັ້ງຄ່າບັນຊີ…

@@ -391,3 +391,7 @@ alarm = Wecker
 every-day = Jeden Tag
 timer-hint = Minuten und ein Name: 10 Nudeln
 alarm-hint = Wecker um: 7:30 aufstehen
+suspend = Bereitschaft
+log-out = Abmelden
+lock = Sperren
+account-settings = Kontoeinstellungen…

@@ -391,3 +391,7 @@ alarm = Budilnik
 every-day = Har kuni
 timer-hint = Daqiqalar va nom: 10 makaron
 alarm-hint = Budilnik vaqti: 7:30 turish
+suspend = Uxlatish
+log-out = Chiqish
+lock = Qulflash
+account-settings = Hisob sozlamalari…

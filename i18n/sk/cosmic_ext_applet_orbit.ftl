@@ -391,3 +391,7 @@ alarm = Budík
 every-day = Každý deň
 timer-hint = Minúty a názov: 10 cestoviny
 alarm-hint = Budík o: 7:30 vstávať
+suspend = Uspať
+log-out = Odhlásiť sa
+lock = Zamknúť
+account-settings = Nastavenia účtu…
