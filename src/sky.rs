@@ -935,33 +935,6 @@ fn leaf(r: f32) -> Path {
     })
 }
 
-/// A small ring filling in the accent from the top, clockwise, over a faint
-/// track: the year gone by, on the calendar.
-pub struct Progress {
-    pub done: f32,
-}
-
-impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Progress {
-    type State = ();
-
-    fn draw(&self, _: &(), renderer: &Renderer, theme: &cosmic::Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
-        let cosmic = theme.cosmic();
-        let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
-        let mut frame = Frame::new(renderer, bounds.size());
-        let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
-        let r = bounds.width.min(bounds.height) / 2.0 - 1.5;
-        frame.stroke(&Path::circle(c, r), stroke(faded(fg, 0.18), 2.0));
-        let done = self.done.clamp(0.0, 1.0);
-        if done > 0.0 {
-            let arc = Path::new(|b| {
-                b.arc(Arc { center: c, radius: r, start_angle: Radians(-PI / 2.0), end_angle: Radians(-PI / 2.0 + TAU * done) });
-            });
-            frame.stroke(&arc, stroke(accent, 2.0));
-        }
-        vec![frame.into_geometry()]
-    }
-}
-
 /// A small five-pointed star in the accent: Christmas, on the calendar.
 pub struct Star;
 

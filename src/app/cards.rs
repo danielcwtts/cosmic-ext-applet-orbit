@@ -389,19 +389,35 @@ impl App {
     /// Christmas, and a ring of the year gone by.
     fn calendar_title(&self, today: jiff::civil::Date) -> Element<'static, Message> {
         let christmas = today.month() == 12 && (24..=26).contains(&today.day());
-        let done = calendar::year_done(today);
-        // Numbers only: "92% · 2026" reads in any language.
-        let ring = widget::tooltip(
-            iced::widget::canvas(sky::Progress { done: done * self.intro() }).width(Length::Fixed(14.0)).height(Length::Fixed(14.0)),
-            text::caption(format!("{}% · {}", (done * 100.0) as u32, today.year())),
-            widget::tooltip::Position::Bottom,
-        );
+        // The day of the year: "335/365" (numbers only, in any language),
+        // counting up as the popup opens, over a thin bar of the year gone.
+        let grow = self.intro();
+        let (day, days) = (today.day_of_year() as f32, today.days_in_year() as f32);
+        let shown = (day * grow).round().max(1.0) as u32;
+        let width = 44.0;
+        let bar = |fill: f32, lit: bool| {
+            container(widget::space()).width(Length::Fixed(fill)).height(Length::Fixed(3.0)).class(theme::Container::custom(move |theme| {
+                let cosmic = theme.cosmic();
+                let color = if lit { Color::from(cosmic.accent_color()) } else { Color::from(cosmic.on_bg_color()).scale_alpha(0.15) };
+                container::Style { background: Some(color.into()), border: iced::Border { radius: 1.5.into(), ..Default::default() }, ..Default::default() }
+            }))
+        };
+        let gone = width * calendar::year_done(today) * grow;
+        let year = widget::Column::new()
+            .spacing(3)
+            .align_x(Alignment::End)
+            .push(text::caption(format!("{shown}/{days}", days = days as u32)).class(theme::Text::Custom(|theme| iced::widget::text::Style {
+                color: Some(Color::from(theme.cosmic().on_bg_color()).scale_alpha(0.6)),
+                ..Default::default()
+            })))
+            .push(widget::Row::new().push(bar(gone, true)).push(bar(width - gone, false)));
         widget::Row::new()
             .spacing(6)
             .align_y(Alignment::Center)
             .push(text::title4(i18n::long_date(today)))
             .push_maybe(christmas.then(|| iced::widget::canvas(sky::Star).width(Length::Fixed(10.0)).height(Length::Fixed(10.0))))
-            .push(ring)
+            .push(widget::space().width(Length::Fill))
+            .push(year)
             .into()
     }
 
@@ -1695,7 +1711,7 @@ impl App {
             column = column.push(widget::divider::horizontal::light());
         }
         let presets = [5u64, 10, 15, 30].into_iter().fold(
-            widget::Row::new().spacing(4).align_y(Alignment::Center).push(icon::from_name("alarm-symbolic").size(18)),
+            widget::Row::new().spacing(4).align_y(Alignment::Center).push(icon::from_name("preferences-system-time-symbolic").size(18)),
             |row, minutes| row.push(button::text(format!("{minutes} min")).on_press(Message::StartTimer(Duration::from_secs(minutes * 60), String::new()))),
         );
         // Any other length, in minutes, maybe with a name: "10 pasta".
@@ -1730,7 +1746,7 @@ impl App {
             widget::Row::new()
                 .spacing(8)
                 .align_y(Alignment::Center)
-                .push(icon::from_name("notification-symbolic").size(18))
+                .push(icon::from_name("alarm-symbolic").size(18))
                 .push(
                     widget::text_input(T.alarm_hint, self.alarm_input.as_str())
                         .on_input(Message::AlarmInput)
@@ -1744,7 +1760,7 @@ impl App {
                 widget::Row::new()
                     .spacing(8)
                     .align_y(Alignment::Center)
-                    .push(icon::from_name("notification-symbolic").size(16))
+                    .push(icon::from_name("alarm-symbolic").size(16))
                     .push(text::body(i18n::clock(a.time())))
                     .push(text::body(a.name.clone()).width(Length::Fill))
                     .push(text::caption(T.every_day))
@@ -2117,17 +2133,37 @@ fn moon_mark<'a>(full: bool, on_accent: bool) -> Element<'a, Message> {
 }
 
 /// A carousel's dots, one per item: the current one in the accent, the rest
-/// faint; a click on one goes there.
+/// faint, lighting up under the pointer; a click on one goes there.
 pub(super) fn carousel_dots<'a>(count: usize, current: usize, on_pick: impl Fn(usize) -> Message) -> Element<'a, Message> {
-    let mut row = widget::Row::new().spacing(2).align_y(Alignment::Center);
+    let mut row = widget::Row::new().spacing(0).align_y(Alignment::Center);
     for i in 0..count {
         let on = i == current;
-        let dot = container(widget::space()).width(6).height(6).class(theme::Container::custom(move |theme| {
-            let cosmic = theme.cosmic();
-            let color = if on { Color::from(cosmic.accent_color()) } else { Color::from(cosmic.on_bg_color()).scale_alpha(0.3) };
-            container::Style { background: Some(color.into()), border: iced::Border { radius: 3.0.into(), ..Default::default() }, ..Default::default() }
-        }));
-        row = row.push(button::custom(dot).class(style::flat()).padding(4).on_press(on_pick(i)));
+        // The button is the dot: its own color by its state, in a wider
+        // ring of padding that takes the click.
+        let dot = button::custom(widget::space().width(Length::Fixed(7.0)).height(Length::Fixed(7.0)))
+            .padding(0)
+            .class(theme::Button::Custom {
+                active: Box::new(move |_, t| dot_style(t, on, false)),
+                disabled: Box::new(move |t| dot_style(t, on, false)),
+                hovered: Box::new(move |_, t| dot_style(t, on, true)),
+                pressed: Box::new(move |_, t| dot_style(t, on, true)),
+            })
+            .on_press(on_pick(i));
+        // The ring round it takes the click too: the dot alone is small.
+        row = row.push(widget::mouse_area(container(dot).padding([6, 5])).on_press(on_pick(i)));
     }
     container(row).center_x(Length::Fill).into()
+}
+
+fn dot_style(theme: &cosmic::Theme, on: bool, hovered: bool) -> button::Style {
+    let cosmic = theme.cosmic();
+    let color = match (on, hovered) {
+        (true, _) => Color::from(cosmic.accent_color()),
+        (false, true) => Color::from(cosmic.accent_color()).scale_alpha(0.6),
+        (false, false) => Color::from(cosmic.on_bg_color()).scale_alpha(0.3),
+    };
+    let mut style = button::Style::new();
+    style.background = Some(color.into());
+    style.border_radius = 3.5.into();
+    style
 }
