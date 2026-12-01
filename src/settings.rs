@@ -395,7 +395,12 @@ impl Settings {
             .add(settings::item::builder(T.wifi_dropped).description(T.wifi_dropped_hint).control(switch(
                 p.wifi_badge != WifiBadge::Off,
                 |p, on| p.wifi_badge = if on { WifiBadge::Back } else { WifiBadge::Off },
-            )));
+            )))
+            .add(
+                settings::item::builder(T.meeting_notify)
+                    .description(T.meeting_notify_hint)
+                    .control(switch(p.meeting_notify, |p, on| p.meeting_notify = on)),
+            );
         if p.wifi_badge != WifiBadge::Off {
             alerts = alerts.add(settings::item(
                 T.shown_for,
@@ -427,6 +432,17 @@ impl Settings {
                         .description(T.usage_panel_hint)
                         .control(usage_controls),
                 )
+                .add(
+                    settings::item::builder(T.next_meeting)
+                        .description(T.next_meeting_hint)
+                        .control(switch(p.meeting_panel, |p, on| p.meeting_panel = on)),
+                )
+                .add_maybe(p.meeting_panel.then(|| {
+                    settings::item(
+                        T.meeting_ahead,
+                        pick(vec![(5u8, "5 min"), (10, "10 min"), (15, "15 min")], p.meeting_ahead, |p, v| p.meeting_ahead = v),
+                    )
+                }))
                 .into(),
             settings::section()
                 .title(T.icons)
@@ -483,6 +499,9 @@ impl Settings {
         }
         if p.pomodoro_panel {
             items.push(text::body("24:13").into());
+        }
+        if p.meeting_panel {
+            items.push(with_text(named("x-office-calendar-symbolic"), format!("{} · 5 min", T.meeting_sample)));
         }
         if p.clock {
             let now = jiff::Zoned::now();

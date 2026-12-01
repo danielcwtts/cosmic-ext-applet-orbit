@@ -327,6 +327,13 @@ strings!(
     cards_general,
     cards_system,
     no_more_events,
+    next_meeting,
+    next_meeting_hint,
+    meeting_ahead,
+    meeting_notify,
+    meeting_notify_hint,
+    video_meeting,
+    meeting_sample,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
