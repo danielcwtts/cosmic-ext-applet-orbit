@@ -164,6 +164,96 @@ pub async fn set_output(name: String) {
     _ = run("pactl", &["set-default-sink", &name]).await;
 }
 
+/// A Bluetooth headset's sound: high quality one way (music), or the
+/// phone-call kind with its microphone (calls).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BtCard {
+    /// "bluez_card.AA_BB_CC_DD_EE_FF": the device's address in it.
+    pub name: String,
+    /// The best profile of each kind it offers now.
+    pub music: String,
+    pub calls: String,
+    /// The calls' kind is in use.
+    pub calling: bool,
+}
+
+impl BtCard {
+    /// Its BlueZ device, as "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF".
+    pub fn of(&self, device: &str) -> bool {
+        self.name.strip_prefix("bluez_card.") == device.rsplit("/dev_").next()
+    }
+}
+
+/// PipeWire names them a2dp-sink-aac, headset-head-unit-msbc…; PulseAudio
+/// a2dp_sink, headset_head_unit.
+fn calls_profile(name: &str) -> bool {
+    let name = name.replace('_', "-");
+    name.starts_with("headset-head-unit") || name.starts_with("handsfree")
+}
+
+/// The Bluetooth cards that offer both kinds, from `LC_ALL=C pactl list cards`.
+fn parse_cards(text: &str) -> Vec<BtCard> {
+    struct Card<'a> {
+        name: &'a str,
+        active: &'a str,
+        /// Each kind's best: (priority, profile).
+        music: Option<(u32, &'a str)>,
+        calls: Option<(u32, &'a str)>,
+    }
+    let mut cards: Vec<Card> = Vec::new();
+    let mut profiles = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if line.starts_with("Card #") {
+            cards.push(Card { name: "", active: "", music: None, calls: None });
+            profiles = false;
+            continue;
+        }
+        let Some(card) = cards.last_mut() else { continue };
+        // Profiles are listed one level in, until the next heading.
+        if profiles && line.starts_with("\t\t") {
+            let Some((profile, rest)) = trimmed.split_once(": ") else { continue };
+            if rest.ends_with("available: no)") {
+                continue;
+            }
+            let priority = rest.rsplit_once("priority: ").and_then(|(_, p)| p.split(',').next()?.parse().ok()).unwrap_or(0);
+            let kind = if profile.replace('_', "-").starts_with("a2dp-sink") {
+                &mut card.music
+            } else if calls_profile(profile) {
+                &mut card.calls
+            } else {
+                continue;
+            };
+            if kind.is_none_or(|(p, _)| priority > p) {
+                *kind = Some((priority, profile));
+            }
+            continue;
+        }
+        profiles = trimmed == "Profiles:";
+        if let Some(name) = trimmed.strip_prefix("Name: ") {
+            card.name = name;
+        } else if let Some(active) = trimmed.strip_prefix("Active Profile: ") {
+            card.active = active;
+        }
+    }
+    cards
+        .into_iter()
+        .filter(|c| c.name.starts_with("bluez_card."))
+        .filter_map(|c| {
+            Some(BtCard { name: c.name.into(), music: c.music?.1.into(), calls: c.calls?.1.into(), calling: calls_profile(c.active) })
+        })
+        .collect()
+}
+
+/// The connected headsets that can switch between music and calls.
+pub async fn bt_cards() -> Vec<BtCard> {
+    crate::host::output("env", &["LC_ALL=C", "pactl", "list", "cards"], 3).await.map(|t| parse_cards(&t)).unwrap_or_default()
+}
+
+pub async fn set_card_profile(card: String, profile: String) {
+    _ = crate::host::output("pactl", &["set-card-profile", &card, &profile], 5).await;
+}
+
 /// Fires on any change pactl reports.
 pub fn changes() -> Subscription<()> {
     Subscription::run(|| {
@@ -210,6 +300,44 @@ mod tests {
         assert_eq!(label(&device, "alsa_output.x"), "HDMI 0");
         assert_eq!(label(&serde_json::json!({"description": "(null)"}), "alsa_output.x"), "alsa_output.x");
         assert_eq!(label(&serde_json::json!({"description": "Speakers"}), "x"), "Speakers");
+    }
+
+    #[test]
+    fn bluetooth_cards() {
+        let text = "Card #48
+\tName: alsa_card.pci-0000_02_00.1
+\tProfiles:
+\t\toff: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+\tActive Profile: off
+Card #57
+\tName: bluez_card.AA_BB_CC_DD_EE_FF
+\tDriver: module-bluez5-device.c
+\tProperties:
+\t\tapi.bluez5.address = \"AA:BB:CC:DD:EE:FF\"
+\tProfiles:
+\t\toff: Off (sinks: 0, sources: 0, priority: 0, available: yes)
+\t\ta2dp-sink-sbc: High Fidelity Playback (A2DP Sink, codec SBC) (sinks: 1, sources: 0, priority: 18, available: yes)
+\t\ta2dp-sink: High Fidelity Playback (A2DP Sink, codec AAC) (sinks: 1, sources: 0, priority: 19, available: yes)
+\t\ta2dp-sink-ldac: High Fidelity Playback (A2DP Sink, codec LDAC) (sinks: 1, sources: 0, priority: 40, available: no)
+\t\theadset-head-unit-cvsd: Headset Head Unit (HSP/HFP, codec CVSD) (sinks: 1, sources: 1, priority: 1, available: yes)
+\t\theadset-head-unit: Headset Head Unit (HSP/HFP, codec mSBC) (sinks: 1, sources: 1, priority: 2, available: yes)
+\tActive Profile: headset-head-unit
+\tPorts:
+\t\theadset-output: Headset (type: Headset, priority: 0, latency offset: 0 usec, availability unknown)
+\t\t\tPart of profile(s): a2dp-sink-sbc, a2dp-sink, headset-head-unit-cvsd, headset-head-unit
+Card #60
+\tName: bluez_card.11_22_33_44_55_66
+\tProfiles:
+\t\ta2dp_sink: High Fidelity Playback (A2DP Sink) (sinks: 1, sources: 0, priority: 40, available: yes)
+\tActive Profile: a2dp_sink
+";
+        let cards = super::parse_cards(text);
+        // The speaker with music alone has nothing to switch.
+        assert_eq!(cards.len(), 1);
+        let card = &cards[0];
+        assert_eq!((card.music.as_str(), card.calls.as_str(), card.calling), ("a2dp-sink", "headset-head-unit", true));
+        assert!(card.of("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF"));
+        assert!(!card.of("/org/bluez/hci0/dev_11_22_33_44_55_66"));
     }
 
     #[test]

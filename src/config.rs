@@ -334,6 +334,8 @@ pub struct Prefs {
     pub mixer_open: bool,
     /// The pomodoro's time left on the panel while it runs.
     pub pomodoro_panel: bool,
+    /// A connected Bluetooth headset's charge on the panel.
+    pub bt_battery_panel: bool,
     /// The battery on the panel red when low and not charging.
     pub low_battery_badge: bool,
     /// A notification when the battery has charged to its limit (or full).
@@ -432,6 +434,7 @@ impl Default for Prefs {
             spacing: Spacing::Medium,
             mixer_open: false,
             pomodoro_panel: true,
+            bt_battery_panel: true,
             low_battery_badge: true,
             charge_alert: false,
             wifi_badge: WifiBadge::Off,
@@ -643,6 +646,19 @@ pub fn save_focus(days: &crate::pomodoro::Days) {
     if let Some(path) = private("focus.json") {
         if let Err(err) = write_private(&path, &serde_json::to_vec(days).unwrap_or_default()) {
             tracing::warn!("cannot save the focus minutes: {err}");
+        }
+    }
+}
+
+/// The alarms, kept privately.
+pub fn load_alarms() -> Vec<crate::alarms::Alarm> {
+    private("alarms.json").and_then(|path| std::fs::read(path).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_alarms(alarms: &[crate::alarms::Alarm]) {
+    if let Some(path) = private("alarms.json") {
+        if let Err(err) = write_private(&path, &serde_json::to_vec(alarms).unwrap_or_default()) {
+            tracing::warn!("cannot save the alarms: {err}");
         }
     }
 }

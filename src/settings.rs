@@ -505,6 +505,11 @@ impl Settings {
                         .control(switch(p.pomodoro_panel, |p, on| p.pomodoro_panel = on)),
                 )
                 .add(
+                    settings::item::builder(T.headphones_battery)
+                        .description(T.headphones_battery_hint)
+                        .control(switch(p.bt_battery_panel, |p, on| p.bt_battery_panel = on)),
+                )
+                .add(
                     settings::item::builder(T.section_usage)
                         .description(T.usage_panel_hint)
                         .control(usage_controls),

@@ -404,6 +404,14 @@ strings!(
     scenery_head,
     scenery_card,
     calendars,
+    headphones_battery,
+    headphones_battery_hint,
+    music,
+    calls,
+    alarm,
+    every_day,
+    timer_hint,
+    alarm_hint,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
