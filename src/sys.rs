@@ -579,6 +579,65 @@ trait UPowerDevice {
     #[zbus(property)]
     fn charge_threshold_enabled(&self) -> zbus::Result<bool>;
     fn enable_charge_threshold(&self, enable: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn state(&self) -> zbus::Result<u32>;
+    #[zbus(property)]
+    fn energy_full(&self) -> zbus::Result<f64>;
+    #[zbus(property)]
+    fn energy_full_design(&self) -> zbus::Result<f64>;
+    #[zbus(property)]
+    fn energy_rate(&self) -> zbus::Result<f64>;
+    #[zbus(property)]
+    fn charge_cycles(&self) -> zbus::Result<i32>;
+    /// (when, value, state) records.
+    fn get_history(&self, kind: &str, timespan: u32, resolution: u32) -> zbus::Result<Vec<(u32, f64, u32)>>;
+}
+
+/// The laptop battery's wear, what flows in or out, and its day.
+#[derive(Debug, Clone, Default)]
+pub struct BatteryHealth {
+    /// What it holds full of what it held new, 0..1 (or a bit above).
+    pub health: Option<f64>,
+    pub cycles: Option<i32>,
+    /// Watts, in while `charging`.
+    pub rate: f64,
+    pub charging: bool,
+    /// The charge over the last day, 0..1, oldest first.
+    pub history: Vec<f32>,
+}
+
+pub async fn battery_health() -> Option<BatteryHealth> {
+    let conn = crate::bus::system().await.ok()?;
+    for path in proxy::<UPowerProxy>(&conn, None).await.ok()?.enumerate_devices().await.ok()? {
+        let Ok(device) = proxy::<UPowerDeviceProxy>(&conn, Some(path)).await else { continue };
+        // 2: a battery; one that powers the computer.
+        if device.kind().await.ok() != Some(2) || device.power_supply().await.ok() != Some(true) {
+            continue;
+        }
+        let (full, design) = (device.energy_full().await.unwrap_or(0.0), device.energy_full_design().await.unwrap_or(0.0));
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as u32);
+        return Some(BatteryHealth {
+            health: (full > 0.0 && design > 0.0).then(|| full / design),
+            cycles: device.charge_cycles().await.ok().filter(|c| *c > 0),
+            rate: device.energy_rate().await.unwrap_or(0.0),
+            charging: device.state().await.ok() == Some(1),
+            history: charge_curve(&device.get_history("charge", 86400, 120).await.unwrap_or_default(), now),
+        });
+    }
+    None
+}
+
+/// UPower's charge records (newest first, sparse: one when it changes) as
+/// 40 even steps over the day, each the last known; none before the first.
+fn charge_curve(records: &[(u32, f64, u32)], now: u32) -> Vec<f32> {
+    let mut known: Vec<(u32, f64)> = records.iter().filter(|r| r.2 != 0).map(|r| (r.0, r.1)).collect();
+    known.sort_by_key(|r| r.0);
+    (1..=40u32)
+        .filter_map(|i| {
+            let at = now.saturating_sub(86400) + i * 2160;
+            known.iter().rev().find(|r| r.0 <= at).map(|r| (r.1 / 100.0) as f32)
+        })
+        .collect()
 }
 
 /// A mouse, keyboard, headset, phone… with a battery.
@@ -1222,6 +1281,18 @@ pub async fn set_keyboard_light(name: String, level: u32) -> zbus::Result<()> {
 #[cfg(test)]
 mod dns_tests {
     use super::*;
+
+    #[test]
+    fn charge_over_the_day() {
+        let now = 1_000_000;
+        // Newest first; an unknown-state record left out.
+        let records = [(now - 100, 80.0, 1), (now - 50_000, 40.0, 2), (now - 60_000, 0.0, 0)];
+        let curve = charge_curve(&records, now);
+        // Nothing known for the day's first steps, 80% at the end.
+        assert_eq!(curve.len(), 40 - (86_400 - 50_000) / 2160);
+        assert_eq!((curve[0], *curve.last().unwrap()), (0.4, 0.8));
+        assert!(charge_curve(&[], now).is_empty());
+    }
 
     #[test]
     fn names_servers() {

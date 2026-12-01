@@ -830,9 +830,10 @@ impl App {
         column.push(self.mixer()).into()
     }
 
-    /// The processor (with its last minute or so), the memory, the network.
+    /// The processor (with its last minute or so), the memory, the graphics
+    /// card and disks where known, the network (its last minute too).
     pub(super) fn system_view(&self) -> Element<'_, Message> {
-        let line = |image: icon::Handle, label: &'static str, value: String| {
+        let line = |image: icon::Handle, label: String, value: String| {
             widget::Row::new()
                 .spacing(8)
                 .align_y(Alignment::Center)
@@ -846,12 +847,43 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fixed(32.0));
         let (used, total) = self.sample.map_or((0, 1), |s| s.memory);
-        widget::Column::new()
+        let (s, fahrenheit) = (self.sensors, crate::i18n::fahrenheit());
+        // "12% · 66 °C": the load, and the heat where it's known.
+        let busy = |load: f32, temp: Option<f32>| {
+            let mut value = format!("{:.0}%", load * 100.0 * grow);
+            if let Some(t) = temp {
+                value += &format!(" · {}", system::degrees(t, fahrenheit));
+            }
+            value
+        };
+        let mut column = widget::Column::new()
             .spacing(6)
-            .push(line(icons::cpu(), "CPU", format!("{:.0}%", self.load.cpu * 100.0 * grow)))
+            .push(line(icons::cpu(), "CPU".into(), busy(self.load.cpu, s.cpu_temp)))
             .push(history)
-            .push(line(icons::memory(), "RAM", system::gigabytes((used, total))))
-            .push(widget::determinate_linear(used as f32 / total.max(1) as f32 * grow).width(Length::Fill))
+            .push(line(icons::memory(), "RAM".into(), system::gigabytes((used, total))))
+            .push(widget::determinate_linear(used as f32 / total.max(1) as f32 * grow).width(Length::Fill));
+        if s.gpu_busy.is_some() || s.gpu_temp.is_some() {
+            let value = match s.gpu_busy {
+                Some(b) => busy(b, s.gpu_temp),
+                None => s.gpu_temp.map(|t| system::degrees(t, fahrenheit)).unwrap_or_default(),
+            };
+            column = column.push(line(named("video-display-symbolic"), "GPU".into(), value));
+            if let Some(b) = s.gpu_busy {
+                column = column.push(widget::determinate_linear(b * grow).width(Length::Fill));
+            }
+        }
+        for d in &self.disks {
+            column = column
+                .push(line(named("drive-harddisk-symbolic"), d.mount.clone(), system::gigabytes((d.used, d.total))))
+                .push(widget::determinate_linear(d.used as f32 / d.total.max(1) as f32 * grow).width(Length::Fill));
+        }
+        // Against the busiest of the last minute, at least 10 kB/s: a
+        // trickle stays low.
+        let most = self.net_history.iter().copied().fold(10e3, f64::max);
+        let traffic = iced::widget::canvas(sky::Curve { values: self.net_history.iter().map(|b| (b / most) as f32).collect(), grow })
+            .width(Length::Fill)
+            .height(Length::Fixed(24.0));
+        column
             .push(
                 widget::Row::new()
                     .spacing(6)
@@ -861,6 +893,7 @@ impl App {
                     .push(icon::from_name("go-up-symbolic").size(16))
                     .push(text::caption(system::rate(self.load.up))),
             )
+            .push(traffic)
             .push(widget::divider::horizontal::light())
             .push(
                 widget::Row::new()

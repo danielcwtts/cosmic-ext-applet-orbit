@@ -387,6 +387,13 @@ pub struct App {
     sample: Option<system::Sample>,
     load: system::Load,
     cpu_history: std::collections::VecDeque<f32>,
+    /// Bytes a second, down and up together, the same way.
+    net_history: std::collections::VecDeque<f64>,
+    /// Temperatures and the graphics card's load; the disks' space.
+    sensors: system::Sensors,
+    disks: Vec<system::Disk>,
+    /// The laptop battery's wear and today's charge, read as its page opens.
+    battery_health: Option<sys::BatteryHealth>,
     sampling: bool,
     /// The open to-dos; None: no task service.
     tasks: Option<Vec<tasks::Task>>,
@@ -611,6 +618,9 @@ pub enum Message {
     NotificationsLoaded(Vec<Notification>),
     ToggleNotifications,
     System(Option<system::Sample>),
+    Sensors(system::Sensors),
+    Disks(Vec<system::Disk>),
+    BatteryHealth(Option<sys::BatteryHealth>),
     Tasks(Option<Vec<tasks::Task>>),
     /// By its UID: the list may have been read again meanwhile.
     CompleteTask(String),
@@ -1135,6 +1145,9 @@ impl App {
         if tiled(Tile::Displays) {
             tasks.push(run(async { Message::Displays(displays::list().await) }));
         }
+        if shows(Section::System) {
+            tasks.push(run(async { Message::Disks(system::disks().await) }));
+        }
         if tiled(Tile::Drives) {
             tasks.push(run(async { Message::Drives(sys::drives().await.unwrap_or_default()) }));
         }
@@ -1197,6 +1210,7 @@ impl App {
         // Next time, the load from then: not averaged over the time closed.
         self.sample = None;
         self.cpu_history.clear();
+        self.net_history.clear();
         match self.popup.take() {
             Some(id) => cosmic::surface::surface_task(surface::action::destroy_popup(id)),
             None => Task::none(),
@@ -2049,6 +2063,10 @@ impl cosmic::Application for App {
             sample: None,
             load: system::Load::default(),
             cpu_history: std::collections::VecDeque::new(),
+            net_history: std::collections::VecDeque::new(),
+            sensors: system::Sensors::default(),
+            disks: Vec::new(),
+            battery_health: None,
             sampling: false,
             tasks: None,
             completing: Vec::new(),
@@ -2221,6 +2239,10 @@ impl cosmic::Application for App {
                         self.scanned = Some(Instant::now());
                         return fire(async move { _ = sys::scan_wifi(device).await });
                     }
+                }
+                // Read once as it opens: it changes slowly.
+                if page == Page::Power && self.battery.is_some() {
+                    return run(async { Message::BatteryHealth(sys::battery_health().await) });
                 }
                 if page == Page::Network {
                     self.details = None;
@@ -2613,6 +2635,7 @@ impl cosmic::Application for App {
                         self.processes_at = Some(Instant::now());
                         let memory = self.processes_by_memory;
                         tasks.push(run(async move { Message::Processes(memory, dev::processes(memory).await) }));
+                        tasks.push(run(async { Message::Sensors(system::sensors().await) }));
                     }
                 }
                 tasks.push(self.tick());
@@ -2874,10 +2897,17 @@ impl cosmic::Application for App {
                         if self.cpu_history.len() > 40 {
                             self.cpu_history.pop_front();
                         }
+                        self.net_history.push_back(self.load.down + self.load.up);
+                        if self.net_history.len() > 40 {
+                            self.net_history.pop_front();
+                        }
                     }
                     self.sample = Some(sample);
                 }
             }
+            Message::Sensors(sensors) => self.sensors = sensors,
+            Message::Disks(disks) => self.disks = disks,
+            Message::BatteryHealth(health) => self.battery_health = health,
             Message::Tasks(_) if private() => self.tasks = Some(Vec::new()),
             Message::Tasks(mut tasks) => {
                 // Ones being ticked off stay off, whatever a read in between says.

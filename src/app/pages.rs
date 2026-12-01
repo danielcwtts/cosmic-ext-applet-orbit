@@ -151,6 +151,9 @@ impl App {
                         Some(Message::Profile(profile.clone())),
                     ));
                 }
+                if let Some(h) = self.battery_health.as_ref().filter(|_| self.battery.is_some()) {
+                    column = column.push(battery_health(h));
+                }
                 if let Some((_, on)) = &self.charge_limit {
                     column = column.push(
                         widget::Column::new()
@@ -450,4 +453,28 @@ impl App {
             )
             .into()
     }
+}
+
+/// The battery's wear, what flows in or out now, and its charge today.
+fn battery_health(h: &sys::BatteryHealth) -> Element<'static, Message> {
+    let fact = |label: &'static str, value: String| widget::Row::new().push(text::body(label).width(Length::Fill)).push(text::caption(value));
+    let mut column = widget::Column::new().padding([8, 10]).spacing(4);
+    if let Some(health) = h.health {
+        column = column.push(fact(T.battery_health, format!("{:.0}%", health * 100.0)));
+    }
+    if let Some(cycles) = h.cycles {
+        column = column.push(fact(T.charge_cycles, cycles.to_string()));
+    }
+    if h.rate > 0.0 {
+        let label = if h.charging { T.charging_rate } else { T.discharging_rate };
+        column = column.push(fact(label, format!("{:.1} W", h.rate)));
+    }
+    if h.history.len() > 1 {
+        column = column.push(text::caption(T.charge_history)).push(
+            iced::widget::canvas(sky::Curve { values: h.history.clone(), grow: 1.0 })
+                .width(Length::Fill)
+                .height(Length::Fixed(40.0)),
+        );
+    }
+    column.into()
 }
