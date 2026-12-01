@@ -24,6 +24,7 @@ mod pomodoro;
 mod sky;
 mod services;
 mod settings;
+mod shortcut;
 mod shift;
 mod style;
 mod swipe;
@@ -51,6 +52,10 @@ fn main() -> cosmic::iced::Result {
     if std::env::args().any(|a| a == "--check") {
         check::run();
         return Ok(());
+    }
+    // `--toggle`: opens or closes the popup of the Orbit on the panel.
+    if std::env::args().any(|a| a == "--toggle") {
+        std::process::exit(shortcut::send());
     }
     // `--settings [card]`: the settings window, on that card's page.
     let mut args = std::env::args().skip_while(|a| a != "--settings");

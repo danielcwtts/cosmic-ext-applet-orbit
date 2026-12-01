@@ -296,3 +296,7 @@ phone-ring = Ring
 phone-ping = Ping
 phone-send-clipboard = Send the clipboard
 card-phone-hint = Phones paired with KDE Connect: battery, ringing, notifications
+keyboard-shortcut = Keyboard shortcut
+shortcut-command = Open Orbit from the keyboard
+shortcut-hint = In COSMIC Settings, add a custom shortcut that runs this command. In the popup, Tab moves between buttons, Enter presses one, Esc goes back.
+open-shortcuts = Shortcuts…

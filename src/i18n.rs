@@ -351,6 +351,10 @@ strings!(
     phone_ping,
     phone_send_clipboard,
     card_phone_hint,
+    keyboard_shortcut,
+    shortcut_command,
+    shortcut_hint,
+    open_shortcuts,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

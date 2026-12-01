@@ -115,6 +115,8 @@ pub enum Message {
     SetupClaude,
     ClaudeSetupDone(Result<(), String>),
     Copy(String),
+    /// COSMIC Settings, on its keyboard page (the shortcuts are there).
+    OpenShortcuts,
     /// A tile in the grid taken, moved over another, let go (or clicked:
     /// wide to small and back).
     TileDragStart(usize),
@@ -456,8 +458,27 @@ impl Settings {
                 )))
                 .into(),
             alerts.into(),
+            self.shortcut(),
         ])
         .into()
+    }
+
+    /// How to open the popup from the keyboard: COSMIC's custom shortcuts run a command.
+    fn shortcut(&self) -> Element<'_, Message> {
+        let command = if crate::host::in_flatpak() {
+            format!("flatpak run {} --toggle", crate::APP_ID)
+        } else {
+            "cosmic-ext-applet-orbit --toggle".to_string()
+        };
+        settings::section()
+            .title(T.keyboard_shortcut)
+            .add(
+                settings::item::builder(T.shortcut_command)
+                    .description(T.shortcut_hint)
+                    .control(button::standard(T.open_shortcuts).on_press(Message::OpenShortcuts)),
+            )
+            .add(copyable(command))
+            .into()
     }
 
     /// The panel button as these settings draw it, on made-up readings: the
@@ -1160,34 +1181,7 @@ impl Settings {
                 .control(claude_controls),
         );
         if needs_setup {
-            let code_box = widget::container(text::caption(usage::CLAUDE_SNIPPET).font(iced::Font::MONOSPACE))
-                .padding([10, 12])
-                .width(Length::Fill)
-                .class(cosmic::theme::Container::custom(|theme| {
-                    let cosmic = theme.cosmic();
-                    let primary = cosmic.primary(theme.transparent);
-                    iced::widget::container::Style {
-                        background: Some(iced::Background::Color(primary.component.base.into())),
-                        text_color: Some(primary.on.into()),
-                        border: iced::Border {
-                            color: cosmic.bg_divider().into(),
-                            width: 1.0,
-                            radius: cosmic.corner_radii.radius_s.into(),
-                        },
-                        ..Default::default()
-                    }
-                }));
-            let snippet_row = widget::Row::new()
-                .spacing(8)
-                .align_y(Alignment::Center)
-                .push(code_box)
-                .push(tip(
-                    button::icon(icon::from_name("edit-copy-symbolic"))
-                        .on_press(Message::Copy(usage::CLAUDE_SNIPPET.to_string())),
-                    T.copy,
-                    widget::tooltip::Position::Top,
-                ));
-            sources = sources.add(snippet_row);
+            sources = sources.add(copyable(usage::CLAUDE_SNIPPET.to_string()));
         }
         if let Some(err) = &self.claude_setup_error {
             let msg = err.clone();
@@ -1581,6 +1575,7 @@ impl Application for Settings {
                 }
             }
             Message::Copy(text) => return iced::clipboard::write(text),
+            Message::OpenShortcuts => crate::host::spawn("cosmic-settings", &["keyboard"]),
         }
         // The last card added (here or from the popup): nothing left to
         // add, so back to the popup's page, where it now is.
@@ -1658,6 +1653,33 @@ impl Application for Settings {
 }
 
 /// "Orbit settings", as the popup's row names it, without its ellipsis.
+/// Text to copy (a command, a snippet), in a box, with a Copy button.
+fn copyable(code: String) -> Element<'static, Message> {
+    let code_box = widget::container(text::caption(code.clone()).font(iced::Font::MONOSPACE))
+        .padding([10, 12])
+        .width(Length::Fill)
+        .class(cosmic::theme::Container::custom(|theme| {
+            let cosmic = theme.cosmic();
+            let primary = cosmic.primary(theme.transparent);
+            iced::widget::container::Style {
+                background: Some(iced::Background::Color(primary.component.base.into())),
+                text_color: Some(primary.on.into()),
+                border: iced::Border {
+                    color: cosmic.bg_divider().into(),
+                    width: 1.0,
+                    radius: cosmic.corner_radii.radius_s.into(),
+                },
+                ..Default::default()
+            }
+        }));
+    widget::Row::new()
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .push(code_box)
+        .push(tip(button::icon(icon::from_name("edit-copy-symbolic")).on_press(Message::Copy(code)), T.copy, widget::tooltip::Position::Top))
+        .into()
+}
+
 fn window_title() -> String {
     T.orbit_settings.trim_end_matches(['…', '.']).trim_end().to_string()
 }

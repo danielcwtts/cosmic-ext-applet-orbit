@@ -57,11 +57,20 @@ fn surface(theme: &cosmic::Theme, lit: bool, state: State, radius: bool) -> butt
 fn custom(f: impl Fn(&cosmic::Theme, State) -> button::Style + Clone + 'static) -> theme::Button {
     let (a, d, h, p) = (f.clone(), f.clone(), f.clone(), f);
     theme::Button::Custom {
-        active: Box::new(move |_, t| a(t, State::Active)),
+        active: Box::new(move |focused, t| ring(a(t, State::Active), focused, t)),
         disabled: Box::new(move |t| d(t, State::Active)),
-        hovered: Box::new(move |_, t| h(t, State::Hovered)),
-        pressed: Box::new(move |_, t| p(t, State::Pressed)),
+        hovered: Box::new(move |focused, t| ring(h(t, State::Hovered), focused, t)),
+        pressed: Box::new(move |focused, t| ring(p(t, State::Pressed), focused, t)),
     }
+}
+
+/// Reached with Tab: COSMIC's own buttons' ring, in the accent.
+fn ring(mut style: button::Style, focused: bool, t: &cosmic::Theme) -> button::Style {
+    if focused {
+        style.outline_width = 1.0;
+        style.outline_color = t.cosmic().accent.base.into();
+    }
+    style
 }
 
 /// A tile: the accent when on, the plain button color when off.

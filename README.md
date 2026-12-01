@@ -116,7 +116,10 @@ keyboard backlight. The mouse wheel moves them too.
 
 **Mouse and keyboard:** scroll over Orbit's panel button to change the
 volume, middle-click it to mute. Scroll over the calendar to change months.
-Esc goes back a page or closes the popup.
+Esc goes back a page or closes the popup; Tab moves between buttons and
+Enter presses one. To open Orbit from the keyboard, add a custom shortcut in
+COSMIC Settings that runs `cosmic-ext-applet-orbit --toggle` (Flatpak:
+`flatpak run io.github.danielhanzs.CosmicExtAppletOrbit --toggle`).
 
 **Cards:**
 
