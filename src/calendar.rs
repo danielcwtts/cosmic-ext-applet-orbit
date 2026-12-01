@@ -35,6 +35,26 @@ struct AllDay {
 }
 
 impl Event {
+    /// A timed event of today, made up: the preview's, the tests'.
+    pub fn timed(summary: &str, start: civil::Time, end: civil::Time) -> Self {
+        Self { summary: summary.into(), start: Some(start), end: Some(end), location: String::new(), link: None, days: None }
+    }
+
+    /// Minutes to its start when it starts within `ahead` minutes; 0 once
+    /// begun, for five minutes or until it ends if sooner; None otherwise,
+    /// and for an all-day event.
+    pub fn coming(&self, now: civil::Time, ahead: i64) -> Option<i64> {
+        let start = self.start?;
+        if now < start {
+            let secs = start.duration_since(now).as_secs();
+            return (secs <= ahead * 60).then(|| (secs + 59) / 60);
+        }
+        let five = start.saturating_add(jiff::Span::new().minutes(5));
+        // An end before the start is tomorrow's: past midnight.
+        let until = self.end.filter(|end| *end > start).map_or(five, |end| end.min(five));
+        (now < until).then_some(0)
+    }
+
     /// Whether it falls on `day`: always for a timed event, as EDS matched
     /// it; for an all-day one, by its own dates and how it repeats.
     fn on(&self, day: civil::Date) -> bool {
@@ -66,13 +86,41 @@ impl Event {
 /// Each day's events of the month `first` starts; None: no calendar service
 /// on the system.
 pub async fn month(first: civil::Date) -> Option<HashMap<civil::Date, Vec<Event>>> {
-    match read(first.first_of_month()).await {
+    let first = first.first_of_month();
+    match read(first, first.days_in_month()).await {
         Ok(days) => Some(days),
         Err(err) => {
             tracing::info!("calendars: {err}");
             None
         }
     }
+}
+
+/// Today's events; None: no calendar service on the system.
+pub async fn day(day: civil::Date) -> Option<Vec<Event>> {
+    match read(day, 1).await {
+        Ok(mut days) => Some(days.remove(&day).unwrap_or_default()),
+        Err(err) => {
+            tracing::info!("calendars: {err}");
+            None
+        }
+    }
+}
+
+/// The first of `events` starting soon or just begun, and its minutes to
+/// go (0: begun).
+pub fn next_meeting(events: &[Event], now: civil::Time, ahead: i64) -> Option<(&Event, i64)> {
+    events.iter().find_map(|e| Some((e, e.coming(now, ahead)?)))
+}
+
+/// "Standup · 5 min", "Standup · Now": the title cut short for the panel.
+pub fn meeting_label(event: &Event, minutes: i64, now: &str) -> String {
+    let title = if event.summary.chars().count() > 18 {
+        event.summary.chars().take(17).collect::<String>() + "…"
+    } else {
+        event.summary.clone()
+    };
+    if minutes == 0 { format!("{title} · {now}") } else { format!("{title} · {minutes} min") }
 }
 
 /// The shown sources of a kind ("Calendar", "Task List"), opened with the
@@ -177,7 +225,7 @@ pub async fn add_event(day: civil::Date, input: String) -> zbus::Result<()> {
     add("Calendar", "OpenCalendar", ics).await
 }
 
-async fn read(first: civil::Date) -> zbus::Result<HashMap<civil::Date, Vec<Event>>> {
+async fn read(first: civil::Date, days: i8) -> zbus::Result<HashMap<civil::Date, Vec<Event>>> {
     let conn = crate::bus::session().await?;
     let calendars = open_all(&conn, "Calendar", "OpenCalendar").await?;
 
@@ -222,7 +270,7 @@ async fn read(first: civil::Date) -> zbus::Result<HashMap<civil::Date, Vec<Event
             (day, events)
         }
     };
-    let days: HashMap<_, _> = futures::future::join_all((0..first.days_in_month()).map(day_events))
+    let days: HashMap<_, _> = futures::future::join_all((0..days).map(day_events))
         .await
         .into_iter()
         .filter(|(_, events)| !events.is_empty())
@@ -455,6 +503,33 @@ mod tests {
             meeting_link("<https://us02web.zoom.us/j/123?pwd=x>"),
             Some("https://us02web.zoom.us/j/123?pwd=x".into())
         );
+    }
+
+    #[test]
+    fn next_meetings() {
+        let t = |h, m| civil::time(h, m, 0, 0);
+        let standup = Event::timed("Standup", t(9, 0), t(9, 30));
+        let short = Event::timed("Quick sync", t(9, 0), t(9, 2));
+        assert_eq!(standup.coming(t(8, 49), 10), None);
+        assert_eq!(standup.coming(t(8, 50), 10), Some(10));
+        assert_eq!(standup.coming(t(8, 55), 10), Some(5));
+        assert_eq!(standup.coming(t(8, 59), 10), Some(1));
+        assert_eq!(standup.coming(t(9, 0), 10), Some(0));
+        assert_eq!(standup.coming(t(9, 4), 10), Some(0));
+        assert_eq!(standup.coming(t(9, 5), 10), None);
+        assert_eq!(short.coming(t(9, 1), 10), Some(0));
+        assert_eq!(short.coming(t(9, 2), 10), None);
+        // Past midnight: five minutes, the end read as tomorrow's.
+        assert_eq!(Event::timed("Late", t(23, 50), t(0, 30)).coming(t(23, 52), 10), Some(0));
+        let holiday = parse("BEGIN:VEVENT\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261029\r\nEND:VEVENT\r\n", &TimeZone::UTC);
+        assert_eq!(holiday[0].coming(t(0, 0), 10), None);
+        let events = [holiday[0].clone(), standup.clone()];
+        assert_eq!(next_meeting(&events, t(8, 55), 10), Some((&standup, 5)));
+        assert_eq!(next_meeting(&events, t(8, 0), 10), None);
+        assert_eq!(meeting_label(&standup, 5, "Now"), "Standup · 5 min");
+        assert_eq!(meeting_label(&standup, 0, "Now"), "Standup · Now");
+        let long = Event::timed("Quarterly planning with the whole team", t(9, 0), t(10, 0));
+        assert_eq!(meeting_label(&long, 3, "Now"), "Quarterly plannin… · 3 min");
     }
 
     #[test]

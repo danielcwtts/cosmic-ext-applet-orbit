@@ -291,6 +291,11 @@ pub struct Prefs {
     pub columns: Option<u8>,
     /// Parts put in another column than their own.
     pub placement: Vec<(Section, u8)>,
+    /// Today's next meeting on the panel, from `meeting_ahead` minutes before.
+    pub meeting_panel: bool,
+    /// A notification as a meeting starts.
+    pub meeting_notify: bool,
+    pub meeting_ahead: u8,
 }
 
 impl Default for Prefs {
@@ -342,6 +347,9 @@ impl Default for Prefs {
             columns: None,
             clocks: Vec::new(),
             placement: Vec::new(),
+            meeting_panel: true,
+            meeting_notify: true,
+            meeting_ahead: 10,
         }
     }
 }

@@ -351,6 +351,13 @@ strings!(
     phone_ping,
     phone_send_clipboard,
     card_phone_hint,
+    next_meeting,
+    next_meeting_hint,
+    meeting_ahead,
+    meeting_notify,
+    meeting_notify_hint,
+    video_meeting,
+    meeting_sample,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

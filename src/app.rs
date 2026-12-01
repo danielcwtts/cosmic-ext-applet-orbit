@@ -381,6 +381,8 @@ pub struct App {
     audio_dirty: bool,
     /// The month the events were read for, and when.
     events_read: Option<(civil::Date, Instant)>,
+    /// Today's meetings told of as they started: start and title.
+    meetings_told: HashSet<(civil::Time, String)>,
     /// A slider being dragged: refreshes don't move it meanwhile.
     adjusting: Option<Instant>,
     /// A touchpad's scrolling, short of a whole notch.
@@ -594,6 +596,9 @@ pub enum Message {
     Audio(Audio),
     Media(Option<Media>),
     Events(civil::Date, Option<HashMap<civil::Date, Vec<Event>>>),
+    /// Today's events read again, for the next meeting.
+    ReadToday,
+    TodayEvents(civil::Date, Option<Vec<Event>>),
     CheckCamera,
     A11y(desktop::A11y),
     Reader(desktop::ReaderResponse),
@@ -1738,11 +1743,51 @@ impl App {
             self.now = now;
             self.events_read = None;
             self.weather_read = None;
+            self.meetings_told.clear();
             let weather = if self.weather_wanted() { self.update(Message::CheckWeather) } else { Task::none() };
             return Task::batch([self.load_events(), weather]);
         }
         self.now = now;
-        Task::none()
+        self.meeting_started()
+    }
+
+    /// The next meeting wanted, on the panel or as it starts.
+    fn meeting_wanted(&self) -> bool {
+        self.prefs.meeting_panel || self.prefs.meeting_notify
+    }
+
+    /// Today's meeting starting soon or just begun, and its minutes to go
+    /// (0: begun). A made-up one in a preview.
+    fn next_meeting(&self) -> Option<(Event, i64)> {
+        let now = self.now.time();
+        let ahead = self.prefs.meeting_ahead as i64;
+        if private() {
+            let start = now.saturating_add(jiff::Span::new().minutes(5));
+            let fake = Event::timed(T.meeting_sample, start, start.saturating_add(jiff::Span::new().minutes(30)));
+            return fake.coming(now, ahead).map(|m| (fake, m));
+        }
+        calendar::next_meeting(self.today.as_deref()?, now, ahead).map(|(e, m)| (e.clone(), m))
+    }
+
+    /// A notification for each meeting just begun, once.
+    fn meeting_started(&mut self) -> app::Task<Message> {
+        if !self.prefs.meeting_notify || private() {
+            return Task::none();
+        }
+        let now = self.now.time();
+        let told = &mut self.meetings_told;
+        let begun: Vec<_> = (self.today.iter().flatten())
+            .filter(|e| e.coming(now, 0) == Some(0) && told.insert((e.start.unwrap_or_default(), e.summary.clone())))
+            .map(|e| {
+                let mut body = meeting_details(e);
+                // No action to join it by: where it is, to know it's a call.
+                if let Some(host) = e.link.as_deref().and_then(|l| url::Url::parse(l).ok()?.host_str().map(String::from)) {
+                    body = format!("{body} · {}: {host}", T.video_meeting);
+                }
+                fire(desktop::notify(e.summary.clone(), body))
+            })
+            .collect();
+        Task::batch(begun)
     }
 
     /// The columns set, as many as the screen has room for (and a side
@@ -1881,6 +1926,18 @@ fn preview_frame(body: Element<'_, Message>) -> Element<'_, Message> {
 /// names, processes, where they live).
 fn private() -> bool {
     preview().is_some_and(|p| !p.split(',').any(|o| o == "user"))
+}
+
+/// "09:00–09:30 · Room 4": a meeting's time and place.
+fn meeting_details(event: &Event) -> String {
+    let mut details = event.start.map(i18n::clock).unwrap_or_default();
+    if let Some(end) = event.end {
+        details = format!("{details}–{}", i18n::clock(end));
+    }
+    if !event.location.is_empty() {
+        details = format!("{details} · {}", event.location);
+    }
+    details
 }
 
 /// ORBIT_PREVIEW's options, when set.
@@ -2186,6 +2243,7 @@ impl cosmic::Application for App {
             audio_pending: false,
             audio_dirty: false,
             events_read: None,
+            meetings_told: HashSet::new(),
             password: None,
             remember: true,
             screen: (1920, 1080),
@@ -2325,6 +2383,13 @@ impl cosmic::Application for App {
                 Message::CheckWeather
             }));
         }
+        // Today's events for the next meeting, the popup not opened yet.
+        if app.meeting_wanted() {
+            tasks.push(run(async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                Message::ReadToday
+            }));
+        }
         // Not at once: the session is still starting.
         tasks.push(run(async {
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2429,6 +2494,7 @@ impl cosmic::Application for App {
                 fresh.recent_ssh = std::mem::take(&mut self.prefs.recent_ssh);
                 let wanted = self.weather_wanted();
                 let usage_was = self.usage_wanted();
+                let meeting_was = self.meeting_wanted();
                 let old = std::mem::replace(&mut self.prefs, fresh);
                 // A tile deleted and a new one made get the same id: the old
                 // one's "on" isn't the new one's.
@@ -2436,6 +2502,9 @@ impl cosmic::Application for App {
                 let prefs = &self.prefs;
                 self.custom_on.retain(|id| prefs.custom.iter().any(|c| c.id == *id && kept(c)));
                 let mut tasks = Vec::new();
+                if !meeting_was && self.meeting_wanted() {
+                    tasks.push(self.update(Message::ReadToday));
+                }
                 if old.weather_place != self.prefs.weather_place {
                     self.weather = None;
                     tasks.push(self.update(Message::CheckWeather));
@@ -2941,6 +3010,15 @@ impl cosmic::Application for App {
                 }
                 if first == self.visible {
                     self.events = events;
+                }
+            }
+            Message::ReadToday => {
+                let day = self.now.date();
+                return run(async move { Message::TodayEvents(day, calendar::day(day).await) });
+            }
+            Message::TodayEvents(day, events) => {
+                if day == self.now.date() {
+                    self.today = if private() { events.map(|_| Vec::new()) } else { events };
                 }
             }
             Message::ToggleCalendar => {
@@ -3511,6 +3589,11 @@ impl cosmic::Application for App {
             let minutes = if self.prefs.weather_alerts { 15 } else { 30 };
             subs.push(iced::time::every(Duration::from_secs(minutes * 60)).map(|_| Message::CheckWeather));
         }
+        // Today's events kept fresh for the next meeting, where there's a
+        // calendar service (None: none found).
+        if self.meeting_wanted() && self.today.is_some() {
+            subs.push(iced::time::every(Duration::from_secs(300)).map(|_| Message::ReadToday));
+        }
         // Updates: hourly; the system's updater refreshes the package lists.
         subs.push(iced::time::every(Duration::from_secs(3600)).map(|_| Message::CheckUpdates));
         // ponytail: polls /proc for cameras every 3 s; inotify on /dev/video* if that costs.
@@ -3681,6 +3764,17 @@ impl cosmic::Application for App {
         if self.prefs.pomodoro_panel && self.pomodoro.started() {
             let left = pomodoro::clock(self.pomodoro.remaining(Instant::now()));
             icons.push(tip(applet.text(left.clone()).into(), format!("{} · {left}", self.phase_name())));
+        }
+        if let Some((event, minutes)) = self.prefs.meeting_panel.then(|| self.next_meeting()).flatten() {
+            let glyph = status_icon(named("x-office-calendar-symbolic"), size, Shade::Plain);
+            // Upright panels: the icon only, as there's no room for words.
+            let shown: Element<'static, Message> = if horizontal {
+                let label = calendar::meeting_label(&event, minutes, T.now);
+                widget::Row::new().spacing(4).align_y(Alignment::Center).push(glyph).push(applet.text(label)).into()
+            } else {
+                glyph
+            };
+            icons.push(tip(shown, format!("{} · {}", event.summary, meeting_details(&event))));
         }
         if self.prefs.clock {
             let date = self.now.date();
