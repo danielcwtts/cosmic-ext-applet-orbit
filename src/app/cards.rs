@@ -110,6 +110,8 @@ impl App {
             _ => (true, 0.0),
         };
         let grid = container(self.month_grid()).padding(if forward { [0.0, 0.0, 0.0, slide] } else { [0.0, slide, 0.0, 0.0] });
+        // The wheel over it turns the months.
+        let grid = widget::mouse_area(grid).on_scroll(Message::MonthWheel);
         let mut column = widget::Column::new().spacing(8).push(grid);
         match &self.events {
             None => {

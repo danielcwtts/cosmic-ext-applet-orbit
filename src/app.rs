@@ -371,6 +371,8 @@ pub struct App {
     events_read: Option<(civil::Date, Instant)>,
     /// A slider being dragged: refreshes don't move it meanwhile.
     adjusting: Option<Instant>,
+    /// A touchpad's scrolling, short of a whole notch.
+    wheel: f32,
     password: Option<(agent::Request, String)>,
     remember: bool,
     screen: (u32, u32),
@@ -460,8 +462,12 @@ pub enum Message {
     Close,
     /// Esc: back to the main page, or the popup closed.
     Escape,
-    /// The wheel over the panel's volume icon: up or down a step.
-    Nudge(f32),
+    /// The wheel over a window: on the panel's, the volume.
+    Wheel(window::Id, iced::mouse::ScrollDelta),
+    /// A middle click on a window: on the panel's, mute.
+    Middle(window::Id),
+    /// The wheel over the calendar: up a month or down one.
+    MonthWheel(iced::mouse::ScrollDelta),
     Closed(window::Id),
     Page(Page),
     Screen(String, Option<(u32, u32)>),
@@ -768,6 +774,20 @@ impl App {
         }
         self.events_read = Some((first, Instant::now()));
         run(async move { Message::Events(first, calendar::month(first).await) })
+    }
+
+    /// Whole wheel notches: a mouse's each, a touchpad's every 40 pixels.
+    fn notches(&mut self, delta: iced::mouse::ScrollDelta) -> f32 {
+        match delta {
+            iced::mouse::ScrollDelta::Lines { y, .. } if y == 0.0 => 0.0,
+            iced::mouse::ScrollDelta::Lines { y, .. } => y.signum(),
+            iced::mouse::ScrollDelta::Pixels { y, .. } => {
+                self.wheel += y / 40.0;
+                let steps = self.wheel.trunc();
+                self.wheel -= steps;
+                steps
+            }
+        }
     }
 
     fn adjusting(&self) -> bool {
@@ -2044,6 +2064,7 @@ impl cosmic::Application for App {
             pending: HashSet::new(),
             dirty: HashSet::new(),
             adjusting: None,
+            wheel: 0.0,
             waiting: [None; 4],
             writing: [false; 4],
             audio_pending: false,
@@ -2207,10 +2228,28 @@ impl cosmic::Application for App {
             // NetworkManager's question answered, not left hanging.
             Message::Escape if self.page == Page::Password => return self.update(Message::PasswordCancel),
             Message::Escape => return self.update(Message::Page(Page::Main)),
-            Message::Nudge(step) if step == 0.0 => {}
-            Message::Nudge(step) => {
-                let level = (self.audio.volume + step).clamp(0.0, 1.0);
-                return self.update(Message::Volume(level));
+            Message::Wheel(id, delta) if Some(id) == self.core.main_window_id() => {
+                let steps = self.notches(delta);
+                if steps != 0.0 {
+                    let level = (self.audio.volume + steps * 0.05).clamp(0.0, 1.0);
+                    return self.update(Message::Volume(level));
+                }
+            }
+            Message::Wheel(..) => {}
+            Message::Middle(id) if Some(id) == self.core.main_window_id() => return self.update(Message::Mute),
+            Message::Middle(_) => {}
+            // A month a turn of the wheel or a swipe, not one per event
+            // (a touchpad sends dozens; mouse_area also tells each twice).
+            Message::MonthWheel(delta) => {
+                if self.month_turned.is_some_and(|(_, at)| at.elapsed() < Duration::from_millis(250)) {
+                    return Task::none();
+                }
+                let y = match delta {
+                    iced::mouse::ScrollDelta::Lines { y, .. } | iced::mouse::ScrollDelta::Pixels { y, .. } => y,
+                };
+                if y != 0.0 {
+                    return self.update(if y > 0.0 { Message::PrevMonth } else { Message::NextMonth });
+                }
             }
             // Clicked away: what close() does, the popup already gone.
             Message::Closed(id) => {
@@ -3223,7 +3262,7 @@ impl cosmic::Application for App {
             desktop::screen_reader().map(Message::Reader),
             workspaces::subscription().map(Message::Workspaces),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            iced::event::listen_with(|event, status, _| {
+            iced::event::listen_with(|event, status, window| {
                 use iced::event::wayland::{Event as Wayland, OutputEvent};
                 match event {
                     iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Output(
@@ -3235,6 +3274,16 @@ impl cosmic::Application for App {
                     )),
                     iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Output(OutputEvent::Removed, _))) => {
                         Some(Message::OutputGone)
+                    }
+                    // Over the panel's button (taken here: mouse_area finds no cursor there).
+                    iced::Event::Mouse(iced::mouse::Event::WheelScrolled { delta }) if status == iced::event::Status::Ignored => {
+                        Some(Message::Wheel(window, delta))
+                    }
+                    // A middle click on the panel's button mutes.
+                    iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Middle))
+                        if status == iced::event::Status::Ignored =>
+                    {
+                        Some(Message::Middle(window))
                     }
                     // Not when a text field took it (it lets go of the focus).
                     iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
@@ -3356,20 +3405,7 @@ impl cosmic::Application for App {
         } else {
             tip(icon("audio-volume-high-symbolic", Shade::Plain), format!("{output} · {:.0}%", self.audio.volume * 100.0))
         };
-        // Scrolled over: louder or quieter by 5%; a middle click mutes.
-        icons.push(
-            widget::mouse_area(speaker)
-                .on_scroll(|delta| {
-                    let y = match delta {
-                        iced::mouse::ScrollDelta::Lines { y, .. } => y,
-                        iced::mouse::ScrollDelta::Pixels { y, .. } => y / 20.0,
-                    };
-                    // Sideways (y 0): nothing; 0.0's signum is 1.
-                    Message::Nudge(if y == 0.0 { 0.0 } else { y.signum() * 0.05 })
-                })
-                .on_middle_press(Message::Mute)
-                .into(),
-        );
+        icons.push(speaker);
         // The tiles' own icons: the ones on, or all with the off ones faint.
         for tile in self.prefs.tiles.iter().filter(|t| !t.has_status_icon() && self.available(**t)) {
             let view = self.tile(*tile);
