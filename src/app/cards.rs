@@ -202,7 +202,7 @@ impl App {
             let control = |name: &'static str, method: &'static str| {
                 button::icon(icon::from_name(name)).padding(6).on_press(Message::MediaControl(method))
             };
-            column = column.push(
+            let mut player = widget::Column::new().spacing(8).push(
                 widget::Row::new()
                     .spacing(10)
                     .align_y(Alignment::Center)
@@ -229,7 +229,7 @@ impl App {
             // Where in the track: dragged, it's sought on release.
             if let Some(length) = media.length {
                 let at = self.seek_drag.unwrap_or(media.at().as_secs_f32());
-                column = column.push(
+                player = player.push(
                     widget::Row::new()
                         .spacing(8)
                         .align_y(Alignment::Center)
@@ -241,6 +241,14 @@ impl App {
                         )
                         .push(text::caption(minutes_seconds(length))),
                 );
+            }
+            // Several players: a carousel, turned by the wheel or a dot.
+            if media.players.len() > 1 {
+                let at = media.players.iter().position(|b| *b == media.bus).unwrap_or(0);
+                player = player.push(carousel_dots(media.players.len(), at, |i| Message::MediaPlayer(media.players[i].clone())));
+                column = column.push(widget::mouse_area(player).on_scroll(Message::MediaWheel));
+            } else {
+                column = column.push(player);
             }
         }
         if let Some(meeting) = self.meeting() {
@@ -974,6 +982,16 @@ impl App {
         if !n.body.is_empty() {
             info = info.push(text::caption(n.body.as_str()));
         }
+        // Its app's own actions; a kept one's are the daemon's no more.
+        let actions = n
+            .actions
+            .iter()
+            .filter(|(key, label)| !n.restored && key != "default" && key != "inline-reply" && !label.is_empty())
+            .take(3)
+            .fold(widget::Row::new().spacing(4), |row, (key, label)| {
+                row.push(button::text(label.as_str()).height(24).padding([0, 6]).on_press(Message::NotificationAction(n.key, key.clone())))
+            });
+        info = info.push(actions);
         let mut buttons = widget::Row::new().push(small_button("alarm-symbolic", T.snooze_hour.to_string(), Message::NotificationSnooze(n.key)));
         if alone && !n.app.is_empty() {
             buttons = buttons.push(small_button("notification-disabled-symbolic", i18n::using("mute-app", &[n.app.clone()]), Message::NotificationMute(n.app.clone())));
@@ -1965,6 +1983,25 @@ fn notification_icon(n: &Notification, size: u16) -> Element<'_, Message> {
 }
 
 /// A small icon button on a row, its name on hover.
+/// Dots under a carousel, one an item, the shown one in the accent and the
+/// rest faint; a click on one picks it.
+fn carousel_dots<'a>(count: usize, current: usize, on_pick: impl Fn(usize) -> Message) -> Element<'a, Message> {
+    let dots = (0..count).fold(widget::Row::new().spacing(2), |row, i| {
+        let lit = i == current;
+        let dot = container(iced::widget::Space::new()).width(8).height(8).class(cosmic::theme::Container::custom(move |t| {
+            let cosmic = t.cosmic();
+            let color: iced::Color = if lit { cosmic.accent_color().into() } else { iced::Color::from(cosmic.button.on).scale_alpha(0.25) };
+            iced::widget::container::Style {
+                background: Some(iced::Background::Color(color)),
+                border: iced::Border { radius: 4.0.into(), ..Default::default() },
+                ..Default::default()
+            }
+        }));
+        row.push(button::custom(dot).class(style::flat()).padding(4).on_press(on_pick(i)))
+    });
+    container(dots).center_x(Length::Fill).into()
+}
+
 fn small_button(icon_name: &'static str, tip: String, message: Message) -> Element<'static, Message> {
     widget::tooltip(button::icon(icon::from_name(icon_name)).padding(2).on_press(message), text::caption(tip), widget::tooltip::Position::Top).into()
 }

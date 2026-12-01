@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The media player to show: MPRIS, the one playing, else the one paused.
+//! The media player to show: MPRIS, the one picked, else the one playing,
+//! else the first.
 
 use std::{collections::HashMap, path::PathBuf};
 
@@ -28,6 +29,18 @@ pub struct Media {
     pub read_at: std::time::Instant,
     /// The track's id, which seeking names.
     track: zbus::zvariant::OwnedObjectPath,
+    /// Every player with something on, this one among them, by bus name.
+    pub players: Vec<String>,
+}
+
+/// Which player to show: the one picked if it's still there, else one
+/// playing, else the first.
+fn choose(players: &[(&str, bool)], chosen: Option<&str>) -> Option<usize> {
+    players
+        .iter()
+        .position(|(bus, _)| Some(*bus) == chosen)
+        .or_else(|| players.iter().position(|(_, playing)| *playing))
+        .or((!players.is_empty()).then_some(0))
 }
 
 impl Media {
@@ -53,10 +66,10 @@ async fn props(conn: &zbus::Connection, bus: &str) -> zbus::Result<HashMap<Strin
     Ok(reply.body().deserialize()?)
 }
 
-pub async fn read() -> Option<Media> {
+pub async fn read(chosen: Option<String>) -> Option<Media> {
     let conn = crate::bus::session().await.ok()?;
     let names = zbus::fdo::DBusProxy::new(&conn).await.ok()?.list_names().await.ok()?;
-    let mut best: Option<(Media, String)> = None;
+    let mut found: Vec<(Media, String)> = Vec::new();
     for name in names.iter().filter(|n| n.starts_with("org.mpris.MediaPlayer2.")) {
         let Ok(props) = props(&conn, name).await else { continue };
         let status = props
@@ -101,16 +114,19 @@ pub async fn read() -> Option<Media> {
             position: std::time::Duration::from_micros(micros(props.get("Position")).unwrap_or(0).max(0) as u64),
             read_at: std::time::Instant::now(),
             track: track.unwrap_or_else(|| zbus::zvariant::OwnedObjectPath::try_from("/").expect("a path")),
+            players: Vec::new(),
         };
         if media.title.is_empty() {
             continue;
         }
-        if best.as_ref().is_none_or(|(b, _)| media.playing && !b.playing) {
-            best = Some((media, string("mpris:artUrl")));
-        }
+        found.push((media, string("mpris:artUrl")));
     }
+    let candidates: Vec<(&str, bool)> = found.iter().map(|(m, _)| (m.bus.as_str(), m.playing)).collect();
+    let index = choose(&candidates, chosen.as_deref())?;
+    let players = found.iter().map(|(m, _)| m.bus.clone()).collect();
     // Only the shown player's cover is fetched.
-    let (mut media, url) = best?;
+    let (mut media, url) = found.swap_remove(index);
+    media.players = players;
     media.art = art(&url).await;
     Some(media)
 }
@@ -272,6 +288,16 @@ mod tests {
         std::fs::write(&big, vec![0; super::MAX_COVER as usize + 1]).unwrap();
         assert!(super::read_cover(big).await.is_none());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn chooses_the_player() {
+        let players = [("a", false), ("b", true), ("c", true)];
+        assert_eq!(super::choose(&players, Some("c")), Some(2), "the pick, though another plays");
+        assert_eq!(super::choose(&players, Some("gone")), Some(1), "else the first playing");
+        assert_eq!(super::choose(&players, None), Some(1));
+        assert_eq!(super::choose(&[("a", false), ("b", false)], None), Some(0), "else the first");
+        assert_eq!(super::choose(&[], Some("a")), None);
     }
 
     #[test]
