@@ -106,9 +106,8 @@ impl App {
         .padding(12)
         .width(Length::Fill)
         .on_press(Message::ToggleCalendar);
-        let head = self.snowing(head.into());
         if shown <= 0.0 {
-            return head;
+            return self.snowing(head.into());
         }
         // A month turned to comes in from its side.
         let (forward, slide) = match self.month_turned {
@@ -173,10 +172,13 @@ impl App {
                 }
             }
         }
-        widget::Column::new()
-            .push(head)
-            .push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0))
-            .into()
+        // Open: the month's picture over the whole card, as it goes anyway.
+        self.snowing(
+            widget::Column::new()
+                .push(head)
+                .push(fold(container(column).padding([0, 12, 12, 12]).into(), shown, 420.0))
+                .into(),
+        )
     }
 
     /// What's running that speaks up: the music, who records.
@@ -326,8 +328,8 @@ impl App {
             .into()
     }
 
-    /// The time of year behind the calendar's head while the cards move:
-    /// snowflakes, petals, fireflies or leaves, fading away as they stop.
+    /// The month's picture behind the calendar (its head, or all of it
+    /// open) while the cards move, fading away as they stop.
     /// South of the equator (the weather's place says) the other way round.
     fn snowing<'a>(&self, head: Element<'a, Message>) -> Element<'a, Message> {
         let Some(t) = self.moving() else { return head };

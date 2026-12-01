@@ -676,11 +676,15 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
         let fg: Color = theme.cosmic().on_bg_color().into();
         let (w, h, t, fade) = (bounds.width, bounds.height, self.t, self.fade);
         let mut frame = Frame::new(renderer, bounds.size());
-        // Something going through the head and round again, swaying; up
+        // Made for the head's height: more of them, a little faster, over
+        // a whole open card.
+        let tall = (h / 56.0).clamp(1.0, 5.0);
+        let n = |count: u32| (count as f32 * tall).round() as u32;
+        // Something going through the area and round again, swaying; up
         // when `speed` is negative.
         let drifting = |i: u32, speed: f32, sway: f32| {
             let span = h + 16.0;
-            let fall = speed * (0.7 + hash(i + 50) * 0.6);
+            let fall = speed * tall.sqrt() * (0.7 + hash(i + 50) * 0.6);
             let y = ((t * fall / span) + hash(i + 60)).rem_euclid(1.0) * span - 8.0;
             let x = hash(i) * w + (t * (0.5 + hash(i + 80) * 0.5) + i as f32).sin() * sway;
             Point::new(x, y)
@@ -693,7 +697,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             });
         };
         let snow = |f: &mut Frame, count: u32, big: f32| {
-            for i in 0..count {
+            for i in 0..n(count) {
                 let p = drifting(i, 7.0, 6.0);
                 let r = (2.6 + hash(i + 70) * 2.2) * big;
                 let spin = t * (0.3 + hash(i + 90) * 0.4) * if i % 2 == 0 { 1.0 } else { -1.0 };
@@ -702,16 +706,16 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             }
         };
         let rain = |f: &mut Frame, count: u32, color: Color, length: f32| {
-            for i in 0..count {
+            for i in 0..n(count) {
                 let span = h + 16.0;
-                let y = ((t * 40.0 * (0.8 + hash(i + 50) * 0.4) / span) + hash(i + 60)).fract() * span - 8.0;
+                let y = ((t * 40.0 * tall.sqrt() * (0.8 + hash(i + 50) * 0.4) / span) + hash(i + 60)).fract() * span - 8.0;
                 let x = (hash(i) * w + y * 0.25).rem_euclid(w.max(1.0));
                 let top = Point::new(x, y);
                 f.stroke(&Path::line(top, Point::new(x + length * 0.25, y + length)), stroke(faded(color, 0.45 * fade), 0.8));
             }
         };
         let leaves = |f: &mut Frame, count: u32, colors: &[Color]| {
-            for i in 0..count {
+            for i in 0..n(count) {
                 let p = drifting(i, 8.0, 12.0);
                 let size = 3.2 + hash(i + 70) * 2.0;
                 // Rocking as it falls, as leaves do.
@@ -728,7 +732,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             Season::DeepSnow => {
                 snow(&mut frame, 14, 1.15);
                 // Frost glinting here and there.
-                for i in 0..6 {
+                for i in 0..n(6) {
                     let glint = (0.5 + 0.5 * (t * 1.5 + hash(i + 120) * TAU).sin()).powi(6);
                     let p = Point::new(hash(i + 130) * w, hash(i + 140) * h);
                     let color = faded(fg, 0.6 * glint * fade);
@@ -739,7 +743,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             Season::Hearts => {
                 snow(&mut frame, 4, 0.8);
                 let reds = [Color::from_rgb8(0xf4, 0x3f, 0x5e), Color::from_rgb8(0xfb, 0x71, 0x85), Color::from_rgb8(0xf9, 0xa8, 0xd4)];
-                for i in 0..6 {
+                for i in 0..n(6) {
                     let p = drifting(i + 20, -6.0, 7.0);
                     let size = 2.6 + hash(i + 70) * 1.8;
                     let tilt = (t * 1.3 + i as f32).sin() * 0.3;
@@ -753,7 +757,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             }
             Season::Petals => {
                 let pinks = [Color::from_rgb8(0xf9, 0xa8, 0xd4), Color::from_rgb8(0xfb, 0xcf, 0xe8), Color::from_rgb8(0xfd, 0xf2, 0xf8)];
-                for i in 0..9 {
+                for i in 0..n(9) {
                     let p = drifting(i, 6.0, 9.0);
                     let size = 2.2 + hash(i + 70) * 1.6;
                     let spin = t * (0.8 + hash(i + 90)) + hash(i + 95) * TAU;
@@ -768,7 +772,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             }
             Season::Butterflies => {
                 let wings = [Color::from_rgb8(0xfb, 0xbf, 0x24), Color::from_rgb8(0x60, 0xa5, 0xfa), Color::from_rgb8(0xf4, 0x72, 0xb6)];
-                for i in 0..4 {
+                for i in 0..n(4) {
                     // Fluttering across, up and down, wings beating.
                     let x = (hash(i) * w + t * (8.0 + hash(i + 80) * 6.0)).rem_euclid(w + 20.0) - 10.0;
                     let y = h * (0.25 + 0.5 * hash(i + 60)) + (t * 2.2 + i as f32).sin() * 5.0;
@@ -784,7 +788,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
                 }
             }
             Season::Seeds => {
-                for i in 0..7 {
+                for i in 0..n(7) {
                     let p = drifting(i, -4.0, 14.0);
                     let r = 2.4 + hash(i + 70) * 1.4;
                     let color = faded(fg, 0.4 * fade);
@@ -801,7 +805,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             }
             Season::Fireflies => {
                 let glow = Color::from_rgb8(0xfd, 0xe6, 0x8a);
-                for i in 0..7 {
+                for i in 0..n(7) {
                     // Wandering, not falling; blinking on and off.
                     let x = (hash(i) * w + (t * (0.25 + hash(i + 80) * 0.3) + i as f32 * 2.1).sin() * 18.0).rem_euclid(w.max(1.0));
                     let y = h * (0.2 + 0.6 * hash(i + 60)) + (t * (0.4 + hash(i + 85) * 0.3) + i as f32).cos() * 6.0;
@@ -813,12 +817,12 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Seasonal {
             }
             Season::ShootingStars => {
                 // Faint stars, and now and then one shooting across.
-                for i in 0..10 {
+                for i in 0..n(10) {
                     let twinkle = 0.5 + 0.5 * (t * (1.0 + hash(i + 90)) + hash(i + 95) * TAU).sin();
                     let p = Point::new(hash(i + 130) * w, hash(i + 140) * h);
                     frame.fill(&Path::circle(p, 0.7), faded(fg, (0.15 + 0.25 * twinkle) * fade));
                 }
-                for i in 0..2 {
+                for i in 0..n(2) {
                     let period = 3.5 + i as f32 * 1.7;
                     let phase = ((t + hash(i + 150) * period) / period).fract();
                     if phase < 0.25 {
