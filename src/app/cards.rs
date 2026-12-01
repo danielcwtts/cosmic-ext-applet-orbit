@@ -430,21 +430,8 @@ impl App {
         .padding(12)
         .width(Length::Fill)
         .on_press(Message::ToggleWeather);
-        // The weather now moving faintly behind it.
-        let head: Element<'_, Message> = match self.moving() {
-            Some(t) => container(
-                iced::widget::Stack::new().push(head).push_under(
-                    iced::widget::canvas(sky::Backdrop { condition: w.condition, day: w.day, t })
-                        .width(Length::Fill)
-                        .height(Length::Fill),
-                ),
-            )
-            .clip(true)
-            .into(),
-            None => head.into(),
-        };
         if shown <= 0.0 {
-            return head;
+            return self.backdrop(w, head.into());
         }
         // The card's inside: the popup's width, less the one surface's padding and its own.
         let inside = WIDTH - if self.prefs.islands { 0.0 } else { 28.0 } - 24.0;
@@ -458,7 +445,19 @@ impl App {
             column = column.push(container(hours).padding([0, 12, 8, 12])).push(widget::divider::horizontal::light());
         }
         let body = column.push(container(self.day_list(w)).padding([8, 12, 12, 12]));
-        widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).into()
+        self.backdrop(w, widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).into())
+    }
+
+    /// The weather now moving faintly behind its card, closed or open.
+    fn backdrop<'a>(&self, w: &Weather, card: Element<'a, Message>) -> Element<'a, Message> {
+        let Some(t) = self.moving() else { return card };
+        container(
+            iced::widget::Stack::new().push(card).push_under(
+                iced::widget::canvas(sky::Backdrop { condition: w.condition, day: w.day, t }).width(Length::Fill).height(Length::Fill),
+            ),
+        )
+        .clip(true)
+        .into()
     }
 
     /// The hours in columns, clock-weather-card's strip: now first, sunrises

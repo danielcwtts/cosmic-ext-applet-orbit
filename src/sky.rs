@@ -179,8 +179,11 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Backdrop {
         let (fg, accent): (Color, Color) = (cosmic.on_bg_color().into(), cosmic.accent_color().into());
         let (w, h, t) = (bounds.width, bounds.height, self.t);
         let mut frame = Frame::new(renderer, bounds.size());
-        // Where the weather's icon is.
-        let icon = Point::new(34.0, h / 2.0);
+        // Where the weather's icon is: in the head, the card open or not.
+        let icon = Point::new(34.0, (h / 2.0).min(36.0));
+        // As many drops, flakes and stars as on the head alone, for each
+        // head's height of the card.
+        let more = |n: u32| (n as f32 * (h / 70.0).max(1.0)) as u32;
         let glow = |frame: &mut Frame, rays: bool| {
             for k in 0..4 {
                 frame.fill(&Path::circle(icon, 24.0 + k as f32 * 14.0), faded(accent, 0.06));
@@ -194,7 +197,7 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Backdrop {
             }
         };
         let stars = |frame: &mut Frame| {
-            for i in 0..26 {
+            for i in 0..more(26) {
                 let twinkle = 0.5 + 0.5 * (t * (0.8 + hash(i + 200) * 2.0) + i as f32).sin();
                 let at = Point::new(hash(i) * w, hash(i + 100) * h);
                 frame.fill(&Path::circle(at, 0.6 + hash(i + 300) * 0.9), faded(fg, 0.12 + 0.4 * twinkle));
@@ -235,16 +238,16 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Backdrop {
                     frame.stroke(&Path::line(Point::new(-20.0 + dx, y), Point::new(w * 0.8 + dx, y)), stroke(faded(fg, 0.07), 7.0));
                 }
             }
-            (Condition::Drizzle, _) => rain(&mut frame, 14, 60.0),
-            (Condition::Rain, _) => rain(&mut frame, 30, 110.0),
+            (Condition::Drizzle, _) => rain(&mut frame, more(14), 60.0),
+            (Condition::Rain, _) => rain(&mut frame, more(30), 110.0),
             (Condition::Storm, _) => {
                 if flashing(t, 5.0) {
                     frame.fill_rectangle(Point::ORIGIN, bounds.size(), faded(accent, 0.16));
                 }
-                rain(&mut frame, 36, 140.0);
+                rain(&mut frame, more(36), 140.0);
             }
             (Condition::Snow, _) => {
-                for i in 0..28 {
+                for i in 0..more(28) {
                     let fall = 10.0 + hash(i + 50) * 10.0;
                     let y = ((t * fall / (h + 10.0)) + hash(i + 60)).fract() * (h + 10.0) - 5.0;
                     let x = hash(i) * w + (t * 0.8 + i as f32).sin() * 6.0;
