@@ -337,3 +337,6 @@ trigger-time = At a time of day
 trigger-camera = When the camera comes on
 trigger-meeting = When a meeting starts
 trigger-battery = When the battery drops below
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

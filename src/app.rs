@@ -448,8 +448,10 @@ pub struct App {
     timer_input: String,
     /// The connection's name servers: ours, or (None) its own or unknown.
     dns: Option<sys::Dns>,
-    /// The battery's charge limit, where it has one: its path, and on.
-    charge_limit: Option<(zbus::zvariant::OwnedObjectPath, bool)>,
+    /// The battery's charge limit, where it has one: its path, on, and where it stops.
+    charge_limit: Option<(zbus::zvariant::OwnedObjectPath, bool, u8)>,
+    /// Whether "charged, you can unplug" was told for this charge.
+    charge_alert: sys::ChargeAlert,
     /// The keyboard's backlight: name, level, most.
     keyboard_light: Option<(String, u32, u32)>,
     /// Game Mode: None, not installed; and whether we hold it on.
@@ -470,6 +472,8 @@ pub struct App {
     /// The user's script cards' output, by id.
     scripts: HashMap<u32, script::State>,
     pomodoro: pomodoro::Pomodoro,
+    /// Minutes focused by day.
+    focus_days: pomodoro::Days,
     weather: Option<Weather>,
     /// When the weather was last asked for, and which ask is the latest.
     weather_read: Option<Instant>,
@@ -662,6 +666,7 @@ pub enum Message {
     PomodoroSkip,
     PomodoroReset,
     PomodoroPanel(bool),
+    ChargeAlert(bool),
     StreamVolume(u32, f32),
     StreamRelease,
     /// A seek or an app's volume, unchanged for a moment: done (arrows and
@@ -723,7 +728,7 @@ pub enum Message {
     StopTimer(Instant),
     TimerInput(String),
     /// The extras read when the popup opens.
-    Extras(Option<sys::Dns>, Option<(zbus::zvariant::OwnedObjectPath, bool)>, Option<(String, u32, u32)>, Option<bool>),
+    Extras(Option<sys::Dns>, Option<(zbus::zvariant::OwnedObjectPath, bool, u8)>, Option<(String, u32, u32)>, Option<bool>),
     SetDns(sys::Dns),
     SetChargeLimit(bool),
     KeyboardLight(f32),
@@ -1700,7 +1705,22 @@ impl App {
 
     /// The battery's charge limit is on: it stops short of full.
     fn charge_limited(&self) -> bool {
-        self.charge_limit.as_ref().is_some_and(|(_, on)| *on)
+        self.charge_limit.as_ref().is_some_and(|(_, on, _)| *on)
+    }
+
+    /// Where "charged, you can unplug" is told: the charge limit, or full.
+    fn charged_at(&self) -> u8 {
+        match self.charge_limit {
+            Some((_, true, end)) => end,
+            _ => 100,
+        }
+    }
+
+    /// A focus phase over: its minutes kept for the week's chart.
+    fn log_focus(&mut self, focused: Duration) {
+        if pomodoro::log(&mut self.focus_days, self.now.date(), focused) && !private() {
+            crate::config::save_focus(&self.focus_days);
+        }
     }
 
     /// What the panel takes of the screen's height, and a little air.
@@ -1885,7 +1905,12 @@ impl App {
         if self.awake_until.as_ref().is_some_and(|(until, _)| self.now >= *until) {
             return self.update(Message::KeepAwake(None));
         }
-        if let Some(phase) = self.pomodoro.tick(Instant::now()) {
+        let at = Instant::now();
+        let focused = self.pomodoro.focused(at);
+        if let Some(phase) = self.pomodoro.tick(at) {
+            if phase != pomodoro::Phase::Focus {
+                self.log_focus(focused);
+            }
             self.focus_dnd();
             let (summary, body) = match phase {
                 pomodoro::Phase::Focus => (T.pomodoro_focus_again, T.focus),
@@ -2497,6 +2522,7 @@ impl cosmic::Application for App {
             timer_input: String::new(),
             dns: None,
             charge_limit: None,
+            charge_alert: sys::ChargeAlert::default(),
             keyboard_light: None,
             gamemode: None,
             gamemode_held: false,
@@ -2510,6 +2536,7 @@ impl cosmic::Application for App {
             custom_polling: false,
             scripts: HashMap::new(),
             pomodoro: pomodoro::Pomodoro::default(),
+            focus_days: if private() { pomodoro::sample(Zoned::now().date()) } else { crate::config::load_focus() },
             weather: None,
             weather_read: None,
             weather_asked: 0,
@@ -2543,6 +2570,10 @@ impl cosmic::Application for App {
         .map(|s| app.refresh(s))
         .collect();
         tasks.push(run(async { Message::Audio(audio::read().await) }));
+        // The charge limit known before the popup opens, for its alert.
+        if app.prefs.charge_alert {
+            tasks.push(run(extras()));
+        }
         // Not in a preview: its screenshots go public.
         if preview().is_none_or(|p| p.split(',').any(|o| o == "user")) {
             tasks.push(run(async { Message::User(sys::user().await) }));
@@ -3265,6 +3296,13 @@ impl cosmic::Application for App {
             Message::Battery(battery, peripherals) => {
                 self.battery = battery;
                 self.peripherals = peripherals;
+                let at = self.charged_at();
+                if let Some(b) = self.battery.as_ref().filter(|_| self.prefs.charge_alert) {
+                    if self.charge_alert.check(b.percent, b.charging, at) {
+                        let told = fire(desktop::notify(T.charged_unplug.to_string(), format!("{at}%")));
+                        return Task::batch([told, self.settled(Source::Battery)]);
+                    }
+                }
                 return self.settled(Source::Battery);
             }
             Message::Profiles(profiles) => {
@@ -3597,7 +3635,12 @@ impl cosmic::Application for App {
             }
             Message::Extras(dns, charge, light, gamemode) => {
                 self.dns = dns;
+                let at = self.charged_at();
                 self.charge_limit = charge;
+                // Another limit: whether it's reached is asked anew.
+                if self.charged_at() != at {
+                    self.charge_alert = sys::ChargeAlert::default();
+                }
                 if !self.adjusting() {
                     self.keyboard_light = light;
                 }
@@ -3611,8 +3654,9 @@ impl cosmic::Application for App {
                 });
             }
             Message::SetChargeLimit(on) => {
-                if let Some((path, _)) = self.charge_limit.clone() {
-                    self.charge_limit = Some((path.clone(), on));
+                if let Some((path, _, end)) = self.charge_limit.clone() {
+                    self.charge_limit = Some((path.clone(), on, end));
+                    self.charge_alert = sys::ChargeAlert::default();
                     return fire(async move { log("charge limit", sys::set_charge_limit(path, on).await) });
                 }
             }
@@ -3715,11 +3759,16 @@ impl cosmic::Application for App {
                 self.focus_dnd();
             }
             Message::PomodoroSkip => {
-                self.pomodoro.skip(Instant::now());
+                let now = Instant::now();
+                let focused = self.pomodoro.focused(now);
+                self.pomodoro.skip(now);
+                self.log_focus(focused);
                 self.focus_dnd();
             }
             Message::PomodoroReset => {
+                let focused = self.pomodoro.focused(Instant::now());
                 self.pomodoro.reset();
+                self.log_focus(focused);
                 self.focus_dnd();
             }
             Message::FocusDnd(on) => {
@@ -3727,6 +3776,10 @@ impl cosmic::Application for App {
                 self.focus_dnd();
             }
             Message::PomodoroPanel(on) => self.pref(|p| p.pomodoro_panel = on),
+            Message::ChargeAlert(on) => {
+                self.pref(|p| p.charge_alert = on);
+                self.charge_alert = sys::ChargeAlert::default();
+            }
             // A drag only moves the slider; the level is set once, on release.
             Message::StreamVolume(index, level) => {
                 self.stream_drag = Some((index, level));

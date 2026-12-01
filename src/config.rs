@@ -325,6 +325,8 @@ pub struct Prefs {
     pub pomodoro_panel: bool,
     /// The battery on the panel red when low and not charging.
     pub low_battery_badge: bool,
+    /// A notification when the battery has charged to its limit (or full).
+    pub charge_alert: bool,
     /// How long the panel shows that Wi-Fi dropped.
     pub wifi_badge: WifiBadge,
     /// Tiles of the user's own, each running a command. Not with the rest:
@@ -416,6 +418,7 @@ impl Default for Prefs {
             mixer_open: false,
             pomodoro_panel: true,
             low_battery_badge: true,
+            charge_alert: false,
             wifi_badge: WifiBadge::Off,
             custom: Vec::new(),
             tile_style: TileStyle::High,
@@ -611,6 +614,19 @@ fn old_recent_ssh() -> Vec<String> {
         recent_ssh: Vec<String>,
     }
     config().and_then(|c| c.get::<Old>("prefs").ok()).map(|old| old.recent_ssh).unwrap_or_default()
+}
+
+/// Minutes focused with the pomodoro by day, kept privately.
+pub fn load_focus() -> crate::pomodoro::Days {
+    private("focus.json").and_then(|path| std::fs::read(path).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_focus(days: &crate::pomodoro::Days) {
+    if let Some(path) = private("focus.json") {
+        if let Err(err) = write_private(&path, &serde_json::to_vec(days).unwrap_or_default()) {
+            tracing::warn!("cannot save the focus minutes: {err}");
+        }
+    }
 }
 
 /// The note card's text, kept privately.

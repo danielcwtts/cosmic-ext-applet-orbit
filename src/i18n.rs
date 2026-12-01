@@ -391,6 +391,9 @@ strings!(
     trigger_camera,
     trigger_meeting,
     trigger_battery,
+    this_week,
+    charge_alert,
+    charged_unplug,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
