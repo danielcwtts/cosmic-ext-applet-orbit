@@ -1862,24 +1862,36 @@ impl App {
                     .align_y(Alignment::Center)
                     .push(text::body(p.name).font(cosmic::font::bold())),
             );
-            for limit in &p.limits {
-                let name = window_name(&limit.window);
-                let share = format!("{:.0}%{}", limit.percent * self.intro(), self.resets(limit));
+            // Two windows to a line, side by side: the session and the week;
+            // one left over (a model's) across the card.
+            for pair in p.limits.chunks(2) {
                 column = column.push(
-                    widget::Column::new()
-                        .spacing(2)
-                        .push(
-                            widget::Row::new()
-                                .align_y(Alignment::Center)
-                                .push(text::caption(name).width(Length::Fill))
-                                // Near the limit: in the warning color.
-                                .push(if limit.severe { error_text(&share) } else { text::caption(share).into() }),
-                        )
-                        .push(widget::determinate_linear(limit.percent / 100.0 * self.intro()).width(Length::Fill)),
+                    widget::Row::with_children(pair.iter().map(|limit| self.limit_view(limit)))
+                        .spacing(16)
+                        .align_y(Alignment::End),
                 );
             }
         }
         column.into()
+    }
+
+    /// One window of an AI assistant's: its name and share used, over a bar,
+    /// in half the card.
+    fn limit_view(&self, limit: &usage::Limit) -> Element<'_, Message> {
+        let share = format!("{:.0}%{}", limit.percent * self.intro(), self.resets(limit));
+        widget::Column::new()
+            .spacing(2)
+            .width(Length::Fill)
+            .push(
+                widget::Row::new()
+                    .spacing(6)
+                    .align_y(Alignment::Center)
+                    .push(text::caption(window_name(&limit.window)).width(Length::Fill))
+                    // Near the limit: in the warning color.
+                    .push(if limit.severe { error_text(&share) } else { text::caption(share).into() }),
+            )
+            .push(widget::determinate_linear(limit.percent / 100.0 * self.intro()).width(Length::Fill))
+            .into()
     }
 
     /// A script card of the user's: what its command printed, as text,
