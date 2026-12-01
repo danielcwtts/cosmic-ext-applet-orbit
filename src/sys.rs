@@ -539,7 +539,7 @@ pub async fn battery() -> zbus::Result<Option<BatteryState>> {
     if !battery.is_present().await? {
         return Ok(None);
     }
-    // 1: charging, 4: fully charged.
+    // 1: charging, 4: fully charged, 5: plugged in but held (a charge limit).
     let state = battery.state().await?;
     let left = match state {
         1 => battery.time_to_full().await.unwrap_or(0),
@@ -548,7 +548,7 @@ pub async fn battery() -> zbus::Result<Option<BatteryState>> {
     };
     Ok(Some(BatteryState {
         percent: battery.percentage().await?,
-        charging: matches!(state, 1 | 4),
+        charging: matches!(state, 1 | 4 | 5),
         left: (left > 0).then(|| std::time::Duration::from_secs(left as u64)),
     }))
 }
@@ -578,6 +578,8 @@ trait UPowerDevice {
     fn charge_threshold_supported(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn charge_threshold_enabled(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn charge_end_threshold(&self) -> zbus::Result<u32>;
     fn enable_charge_threshold(&self, enable: bool) -> zbus::Result<()>;
     #[zbus(property)]
     fn state(&self) -> zbus::Result<u32>;
@@ -1237,8 +1239,8 @@ pub fn wifi_qr_text(ssid: &str, password: Option<&str>) -> String {
 // ---------------------------------------------------------------- charge limit
 
 /// The laptop's battery, if UPower can stop its charging short of full to
-/// spare it: its path and whether that's on.
-pub async fn charge_limit() -> Option<(OwnedObjectPath, bool)> {
+/// spare it: its path, whether that's on, and where it stops.
+pub async fn charge_limit() -> Option<(OwnedObjectPath, bool, u8)> {
     let conn = crate::bus::system().await.ok()?;
     for path in proxy::<UPowerProxy>(&conn, None).await.ok()?.enumerate_devices().await.ok()? {
         let Ok(device) = proxy::<UPowerDeviceProxy>(&conn, Some(path.clone())).await else { continue };
@@ -1252,10 +1254,37 @@ pub async fn charge_limit() -> Option<(OwnedObjectPath, bool)> {
             Err(_) => device.charge_threshold_supported().await.unwrap_or(false),
         };
         if supported {
-            return Some((path, device.charge_threshold_enabled().await.unwrap_or(false)));
+            // ponytail: 80 when UPower doesn't say, its usual end.
+            let end = device.charge_end_threshold().await.ok().filter(|e| (1..=100).contains(e)).unwrap_or(80) as u8;
+            return Some((path, device.charge_threshold_enabled().await.unwrap_or(false), end));
         }
     }
     None
+}
+
+/// Tells once when a plugged in battery reaches `limit`; again only after
+/// it drops 5% below it or is unplugged.
+#[derive(Debug, Default)]
+pub struct ChargeAlert {
+    /// None until the first reading: one already charged then isn't news.
+    told: Option<bool>,
+}
+
+impl ChargeAlert {
+    /// Whether to tell now.
+    pub fn check(&mut self, percent: f64, plugged: bool, limit: u8) -> bool {
+        let limit = limit as f64;
+        let reached = plugged && percent.round() >= limit;
+        let first = self.told.is_none();
+        let told = self.told.get_or_insert(reached);
+        if !plugged || percent <= limit - 5.0 {
+            *told = false;
+        } else if reached && !*told && !first {
+            *told = true;
+            return true;
+        }
+        false
+    }
 }
 
 pub async fn set_charge_limit(battery: OwnedObjectPath, on: bool) -> zbus::Result<()> {
@@ -1305,6 +1334,29 @@ mod dns_tests {
         assert_eq!(curve.len(), 40 - (86_400 - 50_000) / 2160);
         assert_eq!((curve[0], *curve.last().unwrap()), (0.4, 0.8));
         assert!(charge_curve(&[], now).is_empty());
+    }
+
+    #[test]
+    fn tells_once_when_charged() {
+        let mut alert = ChargeAlert::default();
+        // Already there when Orbit starts: not news.
+        assert!(!alert.check(80.0, true, 80));
+        assert!(!alert.check(81.0, true, 80));
+        // Unplugged, plugged in again, charged up: told once.
+        assert!(!alert.check(79.0, false, 80));
+        assert!(!alert.check(79.0, true, 80));
+        assert!(alert.check(79.6, true, 80));
+        assert!(!alert.check(80.0, true, 80));
+        // Dipping a little doesn't re-arm; 5% below does.
+        assert!(!alert.check(77.0, true, 80));
+        assert!(!alert.check(80.0, true, 80));
+        assert!(!alert.check(75.0, true, 80));
+        assert!(alert.check(80.0, true, 80));
+        // No limit: told at full.
+        let mut alert = ChargeAlert::default();
+        assert!(!alert.check(90.0, true, 100));
+        assert!(!alert.check(99.0, true, 100));
+        assert!(alert.check(100.0, true, 100));
     }
 
     #[test]

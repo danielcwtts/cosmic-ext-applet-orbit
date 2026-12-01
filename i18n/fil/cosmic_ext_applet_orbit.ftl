@@ -329,3 +329,6 @@ keyboard-shortcut = Keyboard shortcut
 shortcut-command = Buksan ang Orbit mula sa keyboard
 shortcut-hint = Sa COSMIC Settings, magdagdag ng custom shortcut na nagpapatakbo ng command na ito. Sa popup, lumilipat ang Tab sa mga button, pinipindot ng Enter ang isa, at bumabalik ang Esc.
 open-shortcuts = Mga shortcut…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

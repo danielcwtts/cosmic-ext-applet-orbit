@@ -329,3 +329,6 @@ keyboard-shortcut = Atajo de teclado
 shortcut-command = Abrir Orbit desde el teclado
 shortcut-hint = En la Configuración de COSMIC, añade un atajo personalizado que ejecute este comando. En la ventana emergente, Tab pasa de un botón a otro, Enter pulsa uno y Esc vuelve atrás.
 open-shortcuts = Atajos…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

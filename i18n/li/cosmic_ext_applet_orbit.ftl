@@ -329,3 +329,6 @@ keyboard-shortcut = Sneltoets
 shortcut-command = Orbit aope vanaaf 't toetsebord
 shortcut-hint = Doog in de COSMIC-instellinge 'n eige sneltoets bie die dit commando oetveurt. In 't pop-upvenster geit Tab tösse knoppe, Enter drök eine in, Esc geit trök.
 open-shortcuts = Sneltoetse…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

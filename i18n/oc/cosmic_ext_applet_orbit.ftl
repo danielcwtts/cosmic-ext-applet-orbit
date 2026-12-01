@@ -329,3 +329,6 @@ keyboard-shortcut = Acorchi de clavièr
 shortcut-command = Dobrir Orbit a partir del clavièr
 shortcut-hint = Dins los Paramètres de COSMIC, apondètz un acorchi personalizat qu'executa aquesta comanda. Dins la fenèstra sorgissenta, Tab passa d'un boton a l'autre, Enter ne quicha un, Esc torna en arrièr.
 open-shortcuts = Acorchis…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

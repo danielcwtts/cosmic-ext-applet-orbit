@@ -329,3 +329,6 @@ keyboard-shortcut = Laster-tekla
 shortcut-command = Ireki Orbit teklatutik
 shortcut-hint = COSMIC ezarpenetan, gehitu komando hau exekutatzen duen laster-tekla pertsonalizatu bat. Leiho gainerakorrean, Tab-ek botoien artean mugitzen du, Enter-ek bat sakatzen du, eta Esc-ek atzera egiten du.
 open-shortcuts = Laster-teklak…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

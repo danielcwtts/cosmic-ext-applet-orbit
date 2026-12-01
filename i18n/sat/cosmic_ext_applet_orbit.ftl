@@ -329,3 +329,6 @@ keyboard-shortcut = ᱠᱤᱵᱚᱰ ᱥᱚᱨᱴᱠᱟᱴ
 shortcut-command = ᱠᱤᱵᱚᱰ ᱠᱷᱚᱱ Orbit ᱠᱷᱩᱞᱟᱹᱭ ᱢᱮ
 shortcut-hint = COSMIC ᱥᱟᱡᱟᱣ ᱨᱮ, ᱱᱚᱶᱟ ᱠᱚᱢᱟᱸᱰ ᱪᱟᱞᱟᱣ ᱠᱟᱱ ᱢᱤᱫᱴᱟᱹᱝ ᱱᱤᱡᱮᱨᱟᱜ ᱥᱚᱨᱴᱠᱟᱴ ᱥᱮᱞᱮᱫ ᱢᱮ᱾ ᱯᱚᱯᱟᱯ ᱨᱮ, Tab ᱵᱩᱛᱟᱹᱢ ᱠᱚ ᱛᱟᱞᱟ ᱨᱮ ᱥᱟᱦᱟᱣᱚᱜᱼᱟ, Enter ᱢᱤᱫᱴᱟᱹᱝ ᱚᱛᱚᱭᱟ, Esc ᱛᱟᱭᱚᱢ ᱨᱩᱣᱟᱹᱲᱚᱜᱼᱟ᱾
 open-shortcuts = ᱥᱚᱨᱴᱠᱟᱴ ᱠᱚ…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

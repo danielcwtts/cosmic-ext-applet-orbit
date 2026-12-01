@@ -329,3 +329,6 @@ keyboard-shortcut = კლავიატურის მალსახმო�
 shortcut-command = Orbit-ის გახსნა კლავიატურიდან
 shortcut-hint = COSMIC-ის პარამეტრებში დაამატეთ მორგებული მალსახმობი, რომელიც ამ ბრძანებას გაუშვებს. ამომხტარ ფანჯარაში Tab ღილაკებს შორის გადადის, Enter ღილაკს აჭერს, Esc უკან ბრუნდება.
 open-shortcuts = მალსახმობები…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

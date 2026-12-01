@@ -329,3 +329,6 @@ keyboard-shortcut = Tipkovnički prečac
 shortcut-command = Otvori Orbit tipkovnicom
 shortcut-hint = U COSMIC postavkama dodajte prilagođeni prečac koji pokreće ovu naredbu. U skočnom prozoru Tab prelazi između gumba, Enter pritišće gumb, a Esc vraća natrag.
 open-shortcuts = Prečaci…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

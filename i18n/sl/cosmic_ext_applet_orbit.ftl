@@ -329,3 +329,6 @@ keyboard-shortcut = Tipkovna bližnjica
 shortcut-command = Odpri Orbit s tipkovnico
 shortcut-hint = V nastavitvah COSMIC dodajte bližnjico po meri, ki zažene ta ukaz. V pojavnem oknu se s Tab premikate med gumbi, Enter pritisne gumb, Esc gre nazaj.
 open-shortcuts = Bližnjice…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

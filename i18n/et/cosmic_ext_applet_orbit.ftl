@@ -329,3 +329,6 @@ keyboard-shortcut = Kiirklahv
 shortcut-command = Ava Orbit klaviatuurilt
 shortcut-hint = Lisa COSMICu seadetes kohandatud kiirklahv, mis käivitab selle käsu. Hüpikaknas liigub Tab nuppude vahel, Enter vajutab nuppu, Esc läheb tagasi.
 open-shortcuts = Kiirklahvid…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

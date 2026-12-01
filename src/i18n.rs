@@ -383,6 +383,9 @@ strings!(
     shortcut_command,
     shortcut_hint,
     open_shortcuts,
+    this_week,
+    charge_alert,
+    charged_unplug,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

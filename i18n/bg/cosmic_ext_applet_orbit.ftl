@@ -329,3 +329,6 @@ keyboard-shortcut = Клавишна комбинация
 shortcut-command = Отваряне на Orbit от клавиатурата
 shortcut-hint = В настройките на COSMIC добавете персонализирана клавишна комбинация, която изпълнява тази команда. В изскачащия прозорец Tab премества между бутоните, Enter натиска бутон, Esc връща назад.
 open-shortcuts = Клавишни комбинации…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

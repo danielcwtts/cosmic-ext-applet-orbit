@@ -329,3 +329,6 @@ keyboard-shortcut = Klavye kısayolu
 shortcut-command = Orbit'i klavyeden aç
 shortcut-hint = COSMIC Ayarları'nda bu komutu çalıştıran özel bir kısayol ekleyin. Açılır pencerede Tab düğmeler arasında gezinir, Enter birine basar, Esc geri döner.
 open-shortcuts = Kısayollar…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

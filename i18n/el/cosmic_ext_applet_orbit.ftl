@@ -329,3 +329,6 @@ keyboard-shortcut = Συντόμευση πληκτρολογίου
 shortcut-command = Άνοιγμα του Orbit από το πληκτρολόγιο
 shortcut-hint = Στις Ρυθμίσεις COSMIC, προσθέστε μια προσαρμοσμένη συντόμευση που εκτελεί αυτήν την εντολή. Στο αναδυόμενο παράθυρο, το Tab μετακινεί ανάμεσα στα κουμπιά, το Enter πατά ένα, το Esc πηγαίνει πίσω.
 open-shortcuts = Συντομεύσεις…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

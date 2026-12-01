@@ -329,3 +329,6 @@ keyboard-shortcut = Anegzum n unasiw
 shortcut-command = Ldi Orbit seg unasiw
 shortcut-hint = Deg yiɣewwaṛen n COSMIC, rnu anegzum udmawan ara yeslekmen taladna-a. Deg usfaylu udhim, Tab yettenkaz gar tqeffalin, Enter yessedday yiwet, Esc yettuɣal ɣer deffir.
 open-shortcuts = Inegzumen…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

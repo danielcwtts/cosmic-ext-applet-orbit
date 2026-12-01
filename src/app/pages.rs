@@ -154,7 +154,7 @@ impl App {
                 if let Some(h) = self.battery_health.as_ref().filter(|_| self.battery.is_some()) {
                     column = column.push(battery_health(h));
                 }
-                if let Some((_, on)) = &self.charge_limit {
+                if let Some((_, on, _)) = &self.charge_limit {
                     column = column.push(
                         widget::Column::new()
                             .padding([8, 10])
@@ -162,6 +162,9 @@ impl App {
                             .push(switch(T.charge_limit, *on, Message::SetChargeLimit))
                             .push(text::caption(T.charge_limit_hint)),
                     );
+                }
+                if self.battery.is_some() {
+                    column = column.push(container(switch(T.charge_alert, self.prefs.charge_alert, Message::ChargeAlert)).padding([8, 10]));
                 }
                 column = column.push(self.more(&["power"]));
             }
@@ -363,6 +366,7 @@ impl App {
                         .push(widget::toggler(self.prefs.pomodoro_panel).on_toggle(Message::PomodoroPanel)),
                 );
                 column = column.push(container(switch(T.focus_dnd, self.prefs.focus_dnd, Message::FocusDnd)).padding([8, 10]));
+                column = column.push(focus_week(&self.focus_days, self.now.date()));
             }
             Page::KeepAwake => {
                 column = column.push(self.page_header(T.keep_awake, None));
@@ -477,4 +481,42 @@ fn battery_health(h: &sys::BatteryHealth) -> Element<'static, Message> {
         );
     }
     column.into()
+}
+
+/// The week's focus: a bar a day, today's in the accent, and the totals.
+fn focus_week(days: &pomodoro::Days, today: civil::Date) -> Element<'static, Message> {
+    const HIGH: f32 = 48.0;
+    let week = pomodoro::week(days, today);
+    // An hour fills at least half: a short day isn't a full bar.
+    let most = week.iter().map(|&(_, m)| m).max().unwrap_or(0).max(120) as f32;
+    let total: u32 = week.iter().map(|&(_, m)| m).sum();
+    let done_today = week.iter().find(|&&(d, _)| d == today).map_or(0, |&(_, m)| m);
+    let mut bars = widget::Row::new().spacing(6).height(Length::Fixed(HIGH)).align_y(Alignment::End);
+    let mut labels = widget::Row::new().spacing(6);
+    for &(day, minutes) in &week {
+        let lit = day == today;
+        bars = bars.push(
+            container(widget::space())
+                .width(Length::Fill)
+                .height(Length::Fixed((HIGH * minutes as f32 / most).max(2.0)))
+                .class(theme::Container::custom(move |theme| {
+                    let color = if lit { Color::from(theme.cosmic().accent_color()) } else { Color { a: 0.3, ..Color::from(theme.cosmic().on_bg_color()) } };
+                    container::Style { background: Some(color.into()), border: iced::Border { radius: 2.0.into(), ..Default::default() }, ..Default::default() }
+                })),
+        );
+        labels = labels.push(container(text::caption(i18n::weekday_short(day))).center_x(Length::Fill));
+    }
+    widget::Column::new()
+        .padding([8, 10])
+        .spacing(4)
+        .push(
+            widget::Row::new()
+                .align_y(Alignment::Center)
+                .push(text::heading(T.this_week).width(Length::Fill))
+                .push(text::caption(pomodoro::hours_minutes(total))),
+        )
+        .push(bars)
+        .push(labels)
+        .push(text::caption(format!("{} · {}", T.today, pomodoro::hours_minutes(done_today))))
+        .into()
 }

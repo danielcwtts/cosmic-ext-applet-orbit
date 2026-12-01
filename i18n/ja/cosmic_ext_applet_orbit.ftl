@@ -329,3 +329,6 @@ keyboard-shortcut = キーボードショートカット
 shortcut-command = キーボードから Orbit を開く
 shortcut-hint = COSMIC 設定で、このコマンドを実行するカスタムショートカットを追加してください。ポップアップでは Tab でボタン間を移動、Enter で押す、Esc で戻ります。
 open-shortcuts = ショートカット…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

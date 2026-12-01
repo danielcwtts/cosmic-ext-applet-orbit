@@ -329,3 +329,6 @@ keyboard-shortcut = Tezkor tugma
 shortcut-command = Orbitni klaviaturadan ochish
 shortcut-hint = COSMIC sozlamalarida ushbu buyruqni ishga tushiradigan maxsus tezkor tugma qoʻshing. Qalqib chiquvchi oynada Tab tugmalar orasida oʻtadi, Enter tugmani bosadi, Esc orqaga qaytaradi.
 open-shortcuts = Tezkor tugmalar…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

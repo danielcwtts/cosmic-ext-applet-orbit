@@ -329,3 +329,6 @@ keyboard-shortcut = Klávesová zkratka
 shortcut-command = Otevřít Orbit z klávesnice
 shortcut-hint = V Nastavení COSMIC přidejte vlastní zkratku, která spouští tento příkaz. Ve vyskakovacím okně Tab přechází mezi tlačítky, Enter tlačítko stiskne, Esc vrací zpět.
 open-shortcuts = Zkratky…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

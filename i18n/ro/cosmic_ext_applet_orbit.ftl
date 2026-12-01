@@ -329,3 +329,6 @@ keyboard-shortcut = Scurtătură de tastatură
 shortcut-command = Deschide Orbit de la tastatură
 shortcut-hint = În Setările COSMIC, adaugă o scurtătură personalizată care rulează această comandă. În fereastra pop-up, Tab trece între butoane, Enter apasă unul, Esc revine.
 open-shortcuts = Scurtături…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

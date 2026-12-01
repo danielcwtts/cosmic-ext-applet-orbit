@@ -329,3 +329,6 @@ keyboard-shortcut = Kortkommando
 shortcut-command = Öppna Orbit från tangentbordet
 shortcut-hint = Lägg till ett anpassat kortkommando i COSMIC-inställningar som kör detta kommando. I popupfönstret flyttar Tab mellan knappar, Enter trycker på en och Esc går tillbaka.
 open-shortcuts = Kortkommandon…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

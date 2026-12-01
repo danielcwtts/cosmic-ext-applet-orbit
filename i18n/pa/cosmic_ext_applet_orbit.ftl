@@ -329,3 +329,6 @@ keyboard-shortcut = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
 shortcut-command = ਕੀਬੋਰਡ ਤੋਂ Orbit ਖੋਲ੍ਹੋ
 shortcut-hint = COSMIC ਸੈਟਿੰਗਾਂ ਵਿੱਚ, ਇਹ ਕਮਾਂਡ ਚਲਾਉਣ ਵਾਲਾ ਕਸਟਮ ਸ਼ਾਰਟਕੱਟ ਜੋੜੋ। ਪੌਪਅੱਪ ਵਿੱਚ, Tab ਬਟਨਾਂ ਵਿਚਕਾਰ ਜਾਂਦਾ ਹੈ, Enter ਇੱਕ ਨੂੰ ਦਬਾਉਂਦਾ ਹੈ, Esc ਪਿੱਛੇ ਜਾਂਦਾ ਹੈ।
 open-shortcuts = ਸ਼ਾਰਟਕੱਟ…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

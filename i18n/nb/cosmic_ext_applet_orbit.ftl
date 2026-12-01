@@ -329,3 +329,6 @@ keyboard-shortcut = Hurtigtast
 shortcut-command = Åpne Orbit fra tastaturet
 shortcut-hint = Legg til en egendefinert hurtigtast i COSMIC-innstillinger som kjører denne kommandoen. I sprettvinduet flytter Tab mellom knapper, Enter trykker på én, Esc går tilbake.
 open-shortcuts = Hurtigtaster…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

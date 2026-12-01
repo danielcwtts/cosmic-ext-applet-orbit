@@ -329,3 +329,6 @@ keyboard-shortcut = Пернелер тіркесімі
 shortcut-command = Orbit-ті пернетақтадан ашу
 shortcut-hint = COSMIC баптауларында осы команданы іске қосатын өз пернелер тіркесіміңізді қосыңыз. Қалқымалы терезеде Tab батырмалар арасында ауысады, Enter біреуін басады, Esc артқа қайтады.
 open-shortcuts = Пернелер тіркесімдері…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

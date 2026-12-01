@@ -329,3 +329,6 @@ keyboard-shortcut = Billentyűparancs
 shortcut-command = Az Orbit megnyitása billentyűzetről
 shortcut-hint = A COSMIC Beállításokban adj hozzá egy egyéni billentyűparancsot, amely ezt a parancsot futtatja. A felugró ablakban a Tab a gombok között lép, az Enter megnyomja, az Esc visszalép.
 open-shortcuts = Billentyűparancsok…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

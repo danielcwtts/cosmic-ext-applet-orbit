@@ -329,3 +329,6 @@ keyboard-shortcut = Phím tắt
 shortcut-command = Mở Orbit bằng bàn phím
 shortcut-hint = Trong Cài đặt COSMIC, hãy thêm một phím tắt tùy chỉnh chạy lệnh này. Trong cửa sổ bật lên, Tab chuyển giữa các nút, Enter nhấn một nút, Esc quay lại.
 open-shortcuts = Phím tắt…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

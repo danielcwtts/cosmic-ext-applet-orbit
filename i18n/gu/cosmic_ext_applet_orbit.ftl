@@ -329,3 +329,6 @@ keyboard-shortcut = કીબોર્ડ શૉર્ટકટ
 shortcut-command = કીબોર્ડથી Orbit ખોલો
 shortcut-hint = COSMIC સેટિંગ્સમાં, આ કમાન્ડ ચલાવતો કસ્ટમ શૉર્ટકટ ઉમેરો. પૉપઅપમાં, Tab બટનો વચ્ચે ખસે છે, Enter એક દબાવે છે, Esc પાછું જાય છે.
 open-shortcuts = શૉર્ટકટ્સ…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

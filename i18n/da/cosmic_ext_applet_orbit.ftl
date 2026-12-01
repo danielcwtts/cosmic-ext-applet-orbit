@@ -329,3 +329,6 @@ keyboard-shortcut = Tastaturgenvej
 shortcut-command = Åbn Orbit fra tastaturet
 shortcut-hint = Tilføj i COSMIC-indstillinger en brugerdefineret genvej, der kører denne kommando. I pop op-vinduet flytter Tab mellem knapper, Enter trykker på en, og Esc går tilbage.
 open-shortcuts = Genveje…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

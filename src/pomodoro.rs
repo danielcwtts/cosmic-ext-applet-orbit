@@ -105,6 +105,11 @@ impl Pomodoro {
         self.ends = running.then(|| now + self.left);
     }
 
+    /// Time focused so far in this focus phase; nothing in a break.
+    pub fn focused(&self, now: Instant) -> Duration {
+        if self.phase == Phase::Focus { FOCUS.saturating_sub(self.remaining(now)) } else { Duration::ZERO }
+    }
+
     /// The phase that just began, if the running one ended.
     pub fn tick(&mut self, now: Instant) -> Option<Phase> {
         let ends = self.ends?;
@@ -121,6 +126,56 @@ impl Pomodoro {
 pub fn clock(left: Duration) -> String {
     let secs = left.as_secs();
     format!("{:02}:{:02}", secs / 60, secs % 60)
+}
+
+/// Minutes focused by day, "2026-12-01" → 75.
+pub type Days = std::collections::BTreeMap<String, u32>;
+
+/// Days kept.
+const KEPT: i64 = 60;
+
+/// Adds what was focused on `day`, a minute or more; older days drop off.
+/// Whether anything was added.
+pub fn log(days: &mut Days, day: jiff::civil::Date, focused: Duration) -> bool {
+    let minutes = (focused.as_secs() / 60) as u32;
+    if minutes == 0 {
+        return false;
+    }
+    *days.entry(day.to_string()).or_default() += minutes;
+    // ISO dates sort as they follow each other.
+    if let Ok(first) = day.checked_sub(jiff::Span::new().days(KEPT - 1)) {
+        days.retain(|d, _| *d >= first.to_string());
+    }
+    true
+}
+
+/// The week of `today`, from the region's first weekday: each day and its minutes.
+pub fn week(days: &Days, today: jiff::civil::Date) -> Vec<(jiff::civil::Date, u32)> {
+    let start = today.checked_sub(jiff::Span::new().days(crate::i18n::week_offset(today))).unwrap_or(today);
+    (0..7)
+        .filter_map(|i| start.checked_add(jiff::Span::new().days(i)).ok())
+        .map(|d| (d, days.get(&d.to_string()).copied().unwrap_or(0)))
+        .collect()
+}
+
+/// Made-up days for a preview's screenshots: this week up to today.
+pub fn sample(today: jiff::civil::Date) -> Days {
+    let mut days = Days::new();
+    for (back, minutes) in [(0, 75), (1, 125), (2, 50), (3, 100), (4, 150), (5, 25), (6, 0)] {
+        if let Ok(d) = today.checked_sub(jiff::Span::new().days(back)) {
+            days.insert(d.to_string(), minutes);
+        }
+    }
+    days
+}
+
+/// "3 h 20 min", "45 min"
+pub fn hours_minutes(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +217,34 @@ mod tests {
         }
         assert_eq!(p.phase, Phase::LongBreak);
         assert!(p.started() && !p.running());
+    }
+
+    #[test]
+    fn focus_is_logged_by_day() {
+        let t0 = Instant::now();
+        let mut p = Pomodoro::default();
+        p.start(t0);
+        assert_eq!(p.focused(t0 + Duration::from_secs(150)), Duration::from_secs(150));
+        assert_eq!(p.focused(t0 + FOCUS + Duration::from_secs(9)), FOCUS);
+        p.skip(t0);
+        assert_eq!(p.focused(t0 + Duration::from_secs(150)), Duration::ZERO, "a break");
+
+        let day = jiff::civil::date(2026, 12, 1);
+        let mut days = Days::new();
+        assert!(!log(&mut days, day, Duration::from_secs(59)), "under a minute");
+        assert!(log(&mut days, day, FOCUS));
+        assert!(log(&mut days, day, Duration::from_secs(150)));
+        assert_eq!(days["2026-12-01"], 27);
+        days.insert("2026-10-02".into(), 5);
+        days.insert("2026-10-03".into(), 5);
+        log(&mut days, day, FOCUS);
+        assert_eq!(days.keys().next().map(String::as_str), Some("2026-10-03"), "60 days kept");
+        assert_eq!(hours_minutes(200), "3 h 20 min");
+        assert_eq!(hours_minutes(45), "45 min");
+        assert_eq!(hours_minutes(120), "2 h");
+
+        let week = week(&days, day);
+        assert_eq!(week.len(), 7);
+        assert!(week.iter().any(|&(d, m)| d == day && m == 52));
     }
 }

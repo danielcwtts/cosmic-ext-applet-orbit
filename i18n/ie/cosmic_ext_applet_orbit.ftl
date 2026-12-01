@@ -329,3 +329,6 @@ keyboard-shortcut = Rapid-clave
 shortcut-command = Aperter Orbit per li tastatura
 shortcut-hint = In Parametres de COSMIC, adjunte un personal rapid-clave quel executa ti comande. In li fenestre emergent, Tab move inter butones, Enter presse un, Esc retorna.
 open-shortcuts = Rapid-claves…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

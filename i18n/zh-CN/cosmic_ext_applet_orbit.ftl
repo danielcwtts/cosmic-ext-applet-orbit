@@ -329,3 +329,6 @@ keyboard-shortcut = 键盘快捷键
 shortcut-command = 用键盘打开 Orbit
 shortcut-hint = 在 COSMIC 设置中，添加一个运行此命令的自定义快捷键。在弹出窗口中，Tab 在按钮间移动，Enter 按下按钮，Esc 返回。
 open-shortcuts = 快捷键…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

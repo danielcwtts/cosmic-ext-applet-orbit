@@ -329,3 +329,6 @@ keyboard-shortcut = Tastenkürzel
 shortcut-command = Orbit über die Tastatur öffnen
 shortcut-hint = In den COSMIC-Einstellungen ein eigenes Tastenkürzel hinzufügen, das diesen Befehl ausführt. Im Popup wechselt Tab zwischen Schaltflächen, Enter drückt eine, Esc geht zurück.
 open-shortcuts = Tastenkürzel…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

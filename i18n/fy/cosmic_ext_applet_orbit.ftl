@@ -329,3 +329,6 @@ keyboard-shortcut = Fluchtoets
 shortcut-command = Orbit iepenje fanút it toetseboerd
 shortcut-hint = Foegje yn de COSMIC-ynstellingen in eigen fluchtoets ta dy't dit kommando útfiert. Yn it pop-upfinster giet Tab tusken knoppen, Enter drukt ien yn, Esc giet werom.
 open-shortcuts = Fluchtoetsen…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

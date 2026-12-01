@@ -329,3 +329,6 @@ keyboard-shortcut = Snarveg
 shortcut-command = Opne Orbit frå tastaturet
 shortcut-hint = I COSMIC-innstillingane legg du til ein eigen snarveg som køyrer denne kommandoen. I sprettoppvindauget flyttar Tab mellom knappar, Enter trykkjer på ein, Esc går tilbake.
 open-shortcuts = Snarvegar…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

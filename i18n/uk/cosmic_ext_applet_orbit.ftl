@@ -329,3 +329,6 @@ keyboard-shortcut = Клавіатурне скорочення
 shortcut-command = Відкрити Orbit з клавіатури
 shortcut-hint = У налаштуваннях COSMIC додайте власне скорочення, яке виконує цю команду. У спливному вікні Tab переходить між кнопками, Enter натискає кнопку, Esc повертає назад.
 open-shortcuts = Скорочення…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

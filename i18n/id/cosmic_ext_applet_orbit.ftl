@@ -329,3 +329,6 @@ keyboard-shortcut = Pintasan papan ketik
 shortcut-command = Buka Orbit dari papan ketik
 shortcut-hint = Di Pengaturan COSMIC, tambahkan pintasan khusus yang menjalankan perintah ini. Di popup, Tab berpindah antar tombol, Enter menekan tombol, Esc kembali.
 open-shortcuts = Pintasan…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

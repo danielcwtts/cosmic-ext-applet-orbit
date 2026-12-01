@@ -329,3 +329,6 @@ keyboard-shortcut = Flýtilykill
 shortcut-command = Opna Orbit af lyklaborðinu
 shortcut-hint = Í COSMIC-stillingum skaltu bæta við sérsniðnum flýtilykli sem keyrir þessa skipun. Í sprettiglugganum færir Tab á milli hnappa, Enter ýtir á einn, Esc fer til baka.
 open-shortcuts = Flýtilyklar…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

@@ -329,3 +329,6 @@ keyboard-shortcut = Keyboard shortcut
 shortcut-command = Open Orbit from the keyboard
 shortcut-hint = In COSMIC Settings, add a custom shortcut that runs this command. In the popup, Tab moves between buttons, Enter presses one, Esc goes back.
 open-shortcuts = Shortcuts…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

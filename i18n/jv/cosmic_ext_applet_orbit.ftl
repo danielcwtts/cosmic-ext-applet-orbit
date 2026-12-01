@@ -329,3 +329,6 @@ keyboard-shortcut = Trabasan keyboard
 shortcut-command = Bukak Orbit saka keyboard
 shortcut-hint = Ing Setelan COSMIC, tambahake trabasan khusus sing mlakokake printah iki. Ing popup, Tab pindhah antarane tombol, Enter mencet salah siji, Esc bali.
 open-shortcuts = Trabasan…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

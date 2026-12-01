@@ -329,3 +329,6 @@ keyboard-shortcut = Aicearra méarchláir
 shortcut-command = Oscail Orbit ón méarchlár
 shortcut-hint = I Socruithe COSMIC, cuir aicearra saincheaptha leis a ritheann an t-ordú seo. Sa phreabfhuinneog, bogann Tab idir cnaipí, brúnn Enter ceann, agus téann Esc siar.
 open-shortcuts = Aicearraí…
+this-week = This week
+charge-alert = Tell me when charged
+charged-unplug = Charged — you can unplug

@@ -49,7 +49,7 @@ pub fn run() {
         line(
             "Charge limit",
             match sys::charge_limit().await {
-                Some((_, on)) => Ok(if on { "on".into() } else { "off".into() }),
+                Some((_, on, end)) => Ok(if on { format!("on, to {end}%") } else { "off".into() }),
                 None => Err("not supported by this battery or UPower".into()),
             },
         );
