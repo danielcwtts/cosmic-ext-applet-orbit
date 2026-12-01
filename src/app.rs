@@ -4218,6 +4218,9 @@ impl cosmic::Application for App {
                 subs.push(iced::time::every(FAST).map(|_| Message::Frame));
             } else if self.opened.elapsed() < MOTION {
                 subs.push(iced::time::every(SLOW).map(|_| Message::Frame));
+            } else if self.prefs.sections.contains(&Section::Island) && self.media.as_ref().is_some_and(|m| m.playing) {
+                // The equalizer, while the music plays: ten frames a second will do.
+                subs.push(iced::time::every(Duration::from_millis(100)).map(|_| Message::Frame));
             }
         }
         Subscription::batch(subs)

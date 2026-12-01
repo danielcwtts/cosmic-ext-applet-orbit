@@ -205,7 +205,7 @@ impl App {
                                     widget::Row::new()
                                         .spacing(6)
                                         .align_y(Alignment::Center)
-                                        .push_maybe(self.moving().filter(|_| media.playing).map(equalizer))
+                                        .push_maybe(self.beat().filter(|_| media.playing).map(equalizer))
                                         .push(text::body(media.title.as_str()).wrapping(iced::widget::text::Wrapping::None)),
                                 )
                                 .push(text::caption(media.artist.as_str()).wrapping(iced::widget::text::Wrapping::None)),
@@ -347,6 +347,13 @@ impl App {
     /// they stop (see `MOTION`); none when they don't move.
     pub(super) fn moving(&self) -> Option<f32> {
         self.prefs.animate.then(|| self.opened.elapsed().min(MOTION).as_secs_f32())
+    }
+
+    /// The equalizer's time: unlike the rest's ambient motion it keeps
+    /// going while the music does (slower frames after MOTION), so it
+    /// never stops mid-beat.
+    pub(super) fn beat(&self) -> Option<f32> {
+        self.prefs.animate.then(|| self.opened.elapsed().as_secs_f32())
     }
 
     /// How far the forecast's bars have grown in since it came into view, 0 to 1.
