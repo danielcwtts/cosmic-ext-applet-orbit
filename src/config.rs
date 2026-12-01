@@ -296,6 +296,8 @@ pub struct Prefs {
     /// A notification as a meeting starts.
     pub meeting_notify: bool,
     pub meeting_ahead: u8,
+    /// Apps whose notifications Orbit neither keeps nor counts, by name.
+    pub muted_apps: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -350,6 +352,7 @@ impl Default for Prefs {
             meeting_panel: true,
             meeting_notify: true,
             meeting_ahead: 10,
+            muted_apps: Vec::new(),
         }
     }
 }

@@ -774,6 +774,10 @@ impl Settings {
                 column.push(text::caption(T.card_controls_hint).into());
                 column.push(self.tiles_page());
             }
+            Sub::Card(Section::Notifications) => {
+                column.push(text::caption(T.muted_apps_hint).into());
+                column.push(self.muted_apps());
+            }
             Sub::Card(Section::Usage) => {
                 column.push(text::caption(T.usage_hint).into());
                 column.extend(self.usage_settings());
@@ -1115,6 +1119,22 @@ impl Settings {
             );
         }
         clocks.into()
+    }
+
+    /// The notifications card's: the apps muted from a notification, to unmute.
+    fn muted_apps(&self) -> Element<'_, Message> {
+        let mut muted = settings::section().title(T.muted_apps);
+        if self.prefs.muted_apps.is_empty() {
+            muted = muted.add(text::caption(T.no_muted_apps));
+        }
+        for app in &self.prefs.muted_apps {
+            let gone = app.clone();
+            muted = muted.add(settings::item(
+                app.as_str(),
+                button::text(T.unmute).on_press(set(move |p| p.muted_apps.retain(|a| *a != gone))),
+            ));
+        }
+        muted.into()
     }
 
     /// The AI usage card's: visibility, Claude Code setup, and Codex detection.
@@ -1862,7 +1882,7 @@ fn section_hint(section: Section) -> &'static str {
 }
 
 fn has_settings(section: Section) -> bool {
-    matches!(section, Section::Weather | Section::Clocks | Section::Controls | Section::Usage)
+    matches!(section, Section::Weather | Section::Clocks | Section::Controls | Section::Usage | Section::Notifications)
 }
 
 /// The card's sign in the layout.

@@ -358,14 +358,20 @@ strings!(
     meeting_notify_hint,
     video_meeting,
     meeting_sample,
+    snooze_hour,
+    dismiss_app,
+    muted_apps,
+    muted_apps_hint,
+    no_muted_apps,
+    unmute,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
 
 /// Messages that take the names of apps, placed where the language puts them.
-const WITH_APPS: [&str; 2] = ["recording", "filming"];
+const WITH_APPS: [&str; 3] = ["recording", "filming", "mute-app"];
 
-/// "Discord, Zoom using the microphone": `what` is "recording" or "filming".
+/// "Discord, Zoom using the microphone": `what` is one of `WITH_APPS`.
 pub fn using(what: &str, apps: &[String]) -> String {
     debug_assert!(WITH_APPS.contains(&what));
     LOADER.get_args(what, std::collections::HashMap::from([("apps", apps.join(", "))]))

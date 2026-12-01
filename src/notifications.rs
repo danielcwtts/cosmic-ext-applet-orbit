@@ -39,6 +39,40 @@ pub struct Notification {
     /// kept notification's id may be a live one's.
     #[serde(skip)]
     pub key: u64,
+    /// Put off until then (wall clock, so it survives a relogin): hidden
+    /// till it comes back as new.
+    #[serde(default)]
+    pub snoozed_until: Option<SystemTime>,
+}
+
+/// How long "remind me later" puts one off.
+pub const SNOOZE: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// The snoozed ones whose time has come, taken out of `snoozed` and made
+/// new again.
+pub fn due(snoozed: &mut Vec<Notification>, now: SystemTime) -> Vec<Notification> {
+    let (mut due, wait): (Vec<_>, Vec<_>) =
+        std::mem::take(snoozed).into_iter().partition(|n| n.snoozed_until.is_none_or(|t| t <= now));
+    *snoozed = wait;
+    for n in &mut due {
+        n.snoozed_until = None;
+        n.time = now;
+    }
+    due
+}
+
+/// Notifications by app, newest first; the apps by their newest.
+pub fn groups(list: &[Notification]) -> Vec<Vec<&Notification>> {
+    let mut sorted: Vec<&Notification> = list.iter().collect();
+    sorted.sort_by(|a, b| b.time.cmp(&a.time));
+    let mut groups: Vec<Vec<&Notification>> = Vec::new();
+    for n in sorted {
+        match groups.iter_mut().find(|g| g[0].app == n.app) {
+            Some(group) => group.push(n),
+            None => groups.push(vec![n]),
+        }
+    }
+    groups
 }
 
 /// Notifications older than this are not brought back after a restart.
@@ -62,7 +96,7 @@ pub fn load() -> Vec<Notification> {
         return Vec::new();
     };
     let mut notifications: Vec<Notification> = serde_json::from_slice(&data).unwrap_or_default();
-    notifications.retain(|n| n.time.elapsed().is_ok_and(|age| age < KEEP));
+    notifications.retain(|n| n.snoozed_until.is_some() || n.time.elapsed().is_ok_and(|age| age < KEEP));
     for notification in &mut notifications {
         notification.restored = true;
         notification.actions.clear();
@@ -73,7 +107,7 @@ pub fn load() -> Vec<Notification> {
     notifications
 }
 
-pub fn save(notifications: &[Notification]) {
+pub fn save<'a>(notifications: impl IntoIterator<Item = &'a Notification>) {
     let Some(file) = history_file() else {
         return;
     };
@@ -83,7 +117,7 @@ pub fn save(notifications: &[Notification]) {
         if let Some(dir) = file.parent() {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
         }
-        let kept: Vec<&Notification> = notifications.iter().filter(|n| !n.transient).collect();
+        let kept: Vec<&Notification> = notifications.into_iter().filter(|n| !n.transient).collect();
         let data = serde_json::to_vec(&kept).map_err(std::io::Error::other)?;
         // One Orbit a panel output: each writes its own, so two saving at
         // once leave a whole file, not one mixed from both.
@@ -226,6 +260,7 @@ pub fn subscription() -> Subscription<Event> {
                     time: SystemTime::now(),
                     restored: false,
                     key: 0,
+                    snoozed_until: None,
                     transient: matches!(args.hints.get("transient"), Some(Value::Bool(true))),
                 }))
             });
@@ -468,6 +503,46 @@ mod tests {
         assert!(matches!(close(Signal::Closed(3, 3)), Some(Event::Closed(3))));
         // Its popup timed out: kept.
         assert!(matches!(close(Signal::Closed(4, 1)), Some(Event::Dismissed(4))));
+    }
+
+    fn note(app: &str, secs: u64) -> Notification {
+        Notification {
+            id: 0,
+            app: app.into(),
+            icon: String::new(),
+            summary: format!("{app} {secs}"),
+            body: String::new(),
+            actions: Vec::new(),
+            time: SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs),
+            restored: false,
+            transient: false,
+            key: 0,
+            snoozed_until: None,
+        }
+    }
+
+    #[test]
+    fn grouped_newest_first() {
+        let list = [note("Mail", 1), note("Chat", 5), note("Mail", 9), note("Disk", 3), note("Chat", 2)];
+        let groups = groups(&list);
+        let names: Vec<Vec<&str>> = groups.iter().map(|g| g.iter().map(|n| n.summary.as_str()).collect()).collect();
+        assert_eq!(names, [vec!["Mail 9", "Mail 1"], vec!["Chat 5", "Chat 2"], vec!["Disk 3"]]);
+    }
+
+    #[test]
+    fn snoozed_come_back_when_due() {
+        let at = |secs| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let mut snoozed = vec![note("Mail", 1), note("Chat", 2)];
+        snoozed[0].snoozed_until = Some(at(100));
+        snoozed[1].snoozed_until = Some(at(200));
+        assert!(due(&mut snoozed, at(99)).is_empty());
+        let back = due(&mut snoozed, at(100));
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0].app, "Mail");
+        assert_eq!((back[0].snoozed_until, back[0].time), (None, at(100)));
+        assert_eq!(snoozed.len(), 1);
+        assert_eq!(due(&mut snoozed, at(500)).len(), 1);
+        assert!(snoozed.is_empty());
     }
 
     #[test]
