@@ -458,6 +458,10 @@ pub struct App {
 pub enum Message {
     Toggle,
     Close,
+    /// Esc: back to the main page, or the popup closed.
+    Escape,
+    /// The wheel over the panel's volume icon: up or down a step.
+    Nudge(f32),
     Closed(window::Id),
     Page(Page),
     Screen(String, Option<(u32, u32)>),
@@ -2190,6 +2194,14 @@ impl cosmic::Application for App {
         match message {
             Message::Toggle => return if self.popup.is_some() { self.close() } else { self.open() },
             Message::Close => return self.close(),
+            Message::Escape if self.popup.is_none() => {}
+            Message::Escape if self.page == Page::Main => return self.close(),
+            Message::Escape => return self.update(Message::Page(Page::Main)),
+            Message::Nudge(step) if step == 0.0 => {}
+            Message::Nudge(step) => {
+                let level = (self.audio.volume + step).clamp(0.0, 1.0);
+                return self.update(Message::Volume(level));
+            }
             Message::Closed(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
@@ -3198,7 +3210,7 @@ impl cosmic::Application for App {
             desktop::screen_reader().map(Message::Reader),
             workspaces::subscription().map(Message::Workspaces),
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            iced::event::listen_with(|event, _, _| {
+            iced::event::listen_with(|event, status, _| {
                 use iced::event::wayland::{Event as Wayland, OutputEvent};
                 match event {
                     iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Output(
@@ -3211,6 +3223,11 @@ impl cosmic::Application for App {
                     iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Output(OutputEvent::Removed, _))) => {
                         Some(Message::OutputGone)
                     }
+                    // Not when a text field took it (it lets go of the focus).
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                        ..
+                    }) if status == iced::event::Status::Ignored => Some(Message::Escape),
                     _ => None,
                 }
             }),
@@ -3321,11 +3338,25 @@ impl cosmic::Application for App {
             icons.push(tip(icon("bluetooth-active-symbolic", Shade::Plain), connected.join(", ")));
         }
         let output = self.audio.outputs.iter().find(|o| o.default).map_or("", |o| o.description.as_str());
-        icons.push(if self.audio.muted {
+        let speaker = if self.audio.muted {
             tip(icon("audio-volume-muted-symbolic", Shade::Plain), format!("{output} · {}", T.muted))
         } else {
             tip(icon("audio-volume-high-symbolic", Shade::Plain), format!("{output} · {:.0}%", self.audio.volume * 100.0))
-        });
+        };
+        // Scrolled over: louder or quieter by 5%; a middle click mutes.
+        icons.push(
+            widget::mouse_area(speaker)
+                .on_scroll(|delta| {
+                    let y = match delta {
+                        iced::mouse::ScrollDelta::Lines { y, .. } => y,
+                        iced::mouse::ScrollDelta::Pixels { y, .. } => y / 20.0,
+                    };
+                    // Sideways (y 0): nothing; 0.0's signum is 1.
+                    Message::Nudge(if y == 0.0 { 0.0 } else { y.signum() * 0.05 })
+                })
+                .on_middle_press(Message::Mute)
+                .into(),
+        );
         // The tiles' own icons: the ones on, or all with the off ones faint.
         for tile in self.prefs.tiles.iter().filter(|t| !t.has_status_icon() && self.available(**t)) {
             let view = self.tile(*tile);
