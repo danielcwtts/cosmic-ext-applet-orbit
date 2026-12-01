@@ -350,3 +350,5 @@ scenery-hint = O que se mexe no cartão durante algum tempo após abrir: o céu,
 scenery-head = Só o cabeçalho
 scenery-card = Cartão inteiro
 calendars = Calendários
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

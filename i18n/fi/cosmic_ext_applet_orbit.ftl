@@ -350,3 +350,5 @@ scenery-hint = Mikä liikkuu kortilla hetken avaamisen jälkeen: taivas, kuukaud
 scenery-head = Vain otsake
 scenery-card = Koko kortti
 calendars = Kalenterit
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

@@ -350,3 +350,5 @@ scenery-hint = 열고 나서 잠시 동안 카드에서 움직이는 것: 하늘
 scenery-head = 헤더만
 scenery-card = 카드 전체
 calendars = 캘린더
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

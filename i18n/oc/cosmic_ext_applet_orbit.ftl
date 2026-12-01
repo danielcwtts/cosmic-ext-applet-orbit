@@ -350,3 +350,5 @@ scenery-hint = Çò que se bolega sus la carta un momenton aprèp la dobertura :
 scenery-head = Sonque l'entèsta
 scenery-card = Tota la carta
 calendars = Calendièrs
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

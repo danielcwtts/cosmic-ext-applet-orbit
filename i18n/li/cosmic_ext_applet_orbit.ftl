@@ -350,3 +350,5 @@ scenery-hint = Wat d'r 'n tiedsje nao 't opene op de kaart beweegt: de loch, 't 
 scenery-head = Allein de kop
 scenery-card = Hiel de kaart
 calendars = Agenda's
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

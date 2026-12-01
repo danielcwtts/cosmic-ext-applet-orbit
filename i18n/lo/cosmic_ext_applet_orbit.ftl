@@ -350,3 +350,5 @@ scenery-hint = ສິ່ງທີ່ເຄື່ອນໄຫວເທິງບ�
 scenery-head = ສະເພາະສ່ວນຫົວ
 scenery-card = ທັງບັດ
 calendars = ປະຕິທິນ
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

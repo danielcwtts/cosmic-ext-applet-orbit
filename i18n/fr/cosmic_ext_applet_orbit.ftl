@@ -350,3 +350,5 @@ scenery-hint = Ce qui bouge sur la carte un moment après l’ouverture : le cie
 scenery-head = En-tête seulement
 scenery-card = Toute la carte
 calendars = Agendas
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

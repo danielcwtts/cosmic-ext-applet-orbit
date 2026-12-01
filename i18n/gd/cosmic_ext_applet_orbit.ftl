@@ -350,3 +350,5 @@ scenery-hint = Na ghluaiseas air a' chairt greis às dèidh fosgladh: an speur, 
 scenery-head = Am bann-cinn a-mhàin
 scenery-card = A' chairt gu lèir
 calendars = Mìosachain
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

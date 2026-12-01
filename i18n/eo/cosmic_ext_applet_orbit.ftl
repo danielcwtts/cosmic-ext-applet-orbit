@@ -350,3 +350,5 @@ scenery-hint = Kio moviĝas sur la karto dum iom da tempo post malfermo: la ĉie
 scenery-head = Nur la kapo
 scenery-card = Tuta karto
 calendars = Kalendaroj
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

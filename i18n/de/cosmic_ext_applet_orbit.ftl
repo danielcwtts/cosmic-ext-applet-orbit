@@ -350,3 +350,5 @@ scenery-hint = Was sich nach dem Öffnen eine Weile auf der Karte bewegt: der Hi
 scenery-head = Nur Kopfzeile
 scenery-card = Ganze Karte
 calendars = Kalender
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

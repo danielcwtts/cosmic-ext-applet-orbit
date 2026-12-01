@@ -350,3 +350,5 @@ scenery-hint = Cosa si muove sulla scheda per un po' dopo l'apertura: il cielo, 
 scenery-head = Solo l'intestazione
 scenery-card = Tutta la scheda
 calendars = Calendari
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

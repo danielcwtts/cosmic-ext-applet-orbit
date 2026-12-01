@@ -350,3 +350,5 @@ scenery-hint = Mi mozog a kártyán egy ideig a megnyitás után: az égbolt, a 
 scenery-head = Csak a fejléc
 scenery-card = Az egész kártya
 calendars = Naptárak
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

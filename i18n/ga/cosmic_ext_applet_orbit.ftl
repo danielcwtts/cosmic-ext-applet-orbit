@@ -350,3 +350,5 @@ scenery-hint = Cad a ghluaiseann ar an gcárta ar feadh tamaill tar éis é a os
 scenery-head = An ceanntásc amháin
 scenery-card = An cárta ar fad
 calendars = Féilirí
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

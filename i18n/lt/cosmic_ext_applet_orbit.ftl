@@ -350,3 +350,5 @@ scenery-hint = Kas kurį laiką po atidarymo juda kortelėje: dangus, mėnesio p
 scenery-head = Tik antraštė
 scenery-card = Visa kortelė
 calendars = Kalendoriai
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

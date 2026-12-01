@@ -350,3 +350,5 @@ scenery-hint = Ayen yettembiwilen ɣef tkarḍa kra n wakud seld alday: igenni, 
 scenery-head = Aqerru kan
 scenery-card = Takarḍa meṛṛa
 calendars = Iwitayen
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

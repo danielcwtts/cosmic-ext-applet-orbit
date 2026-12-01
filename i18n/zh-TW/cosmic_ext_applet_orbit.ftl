@@ -350,3 +350,5 @@ scenery-hint = 開啟後一段時間內卡片上會動的內容：天空、每�
 scenery-head = 僅標題列
 scenery-card = 整張卡片
 calendars = 行事曆
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

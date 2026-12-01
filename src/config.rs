@@ -399,6 +399,8 @@ pub struct Prefs {
     /// The cards moving for a while after the popup opens: the weather's
     /// icons and backdrop, bars growing in, what marks now glowing.
     pub animate: bool,
+    /// A soft click on a tile, a chime when a timer or pomodoro phase ends.
+    pub sounds: bool,
     /// The notifications' list open, or only their count.
     pub notifications_open: bool,
     /// Other places' clocks, by time zone ("America/New_York").
@@ -469,6 +471,7 @@ impl Default for Prefs {
             weather_details: vec![Detail::FeelsLike, Detail::Wind],
             weather_alerts: true,
             animate: true,
+            sounds: false,
             notifications_open: true,
             columns: None,
             clocks: Vec::new(),

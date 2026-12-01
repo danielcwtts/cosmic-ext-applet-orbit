@@ -350,3 +350,5 @@ scenery-hint = 開いた後しばらくカードで動くもの：空、月ご�
 scenery-head = ヘッダーのみ
 scenery-card = カード全体
 calendars = カレンダー
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

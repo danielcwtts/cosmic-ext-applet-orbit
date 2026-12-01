@@ -350,3 +350,5 @@ scenery-hint = Què es mou a la targeta una estona després d'obrir-la: el cel, 
 scenery-head = Només la capçalera
 scenery-card = Tota la targeta
 calendars = Calendaris
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

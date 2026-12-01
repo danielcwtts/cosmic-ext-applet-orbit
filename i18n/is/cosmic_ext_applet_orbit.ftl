@@ -350,3 +350,5 @@ scenery-hint = Hvað hreyfist á spjaldinu um stund eftir opnun: himinninn, mynd
 scenery-head = Aðeins haus
 scenery-card = Allt spjaldið
 calendars = Dagatöl
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

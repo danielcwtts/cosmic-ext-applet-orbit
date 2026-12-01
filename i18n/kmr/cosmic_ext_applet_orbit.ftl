@@ -350,3 +350,5 @@ scenery-hint = Piştî vekirinê demekê çi li ser kartê dilive: ezman, wêney
 scenery-head = Tenê serî
 scenery-card = Hemû kart
 calendars = Salname
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

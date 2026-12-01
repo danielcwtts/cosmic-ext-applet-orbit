@@ -350,3 +350,5 @@ scenery-hint = ತೆರೆದ ನಂತರ ಸ್ವಲ್ಪ ಹೊತ್ತ�
 scenery-head = ಹೆಡರ್ ಮಾತ್ರ
 scenery-card = ಇಡೀ ಕಾರ್ಡ್
 calendars = ಕ್ಯಾಲೆಂಡರ್‌ಗಳು
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

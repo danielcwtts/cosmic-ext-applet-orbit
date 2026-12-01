@@ -181,6 +181,15 @@ mod tests {
     }
 }
 
+/// A sound of the desktop's sound theme, played and left be: through
+/// libcanberra (the user's theme), else freedesktop's file by PipeWire or
+/// PulseAudio. `id` is one of Orbit's own names, safe in a shell line.
+pub fn sound(id: &'static str) {
+    let file = format!("/usr/share/sounds/freedesktop/stereo/{id}.oga");
+    let line = format!("exec 2>/dev/null; canberra-gtk-play -i {id} || pw-play {file} || paplay {file}");
+    crate::host::spawn("sh", &["-c", &line]);
+}
+
 /// A desktop notification, as any app sends one.
 pub async fn notify(summary: String, body: String) {
     notify_with(summary, body, Vec::new()).await;

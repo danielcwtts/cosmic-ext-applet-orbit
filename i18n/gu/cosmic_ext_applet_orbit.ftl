@@ -350,3 +350,5 @@ scenery-hint = ખોલ્યા પછી થોડી વાર કાર્�
 scenery-head = ફક્ત હેડર
 scenery-card = આખું કાર્ડ
 calendars = કેલેન્ડર્સ
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

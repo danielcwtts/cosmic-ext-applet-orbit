@@ -350,3 +350,5 @@ scenery-hint = რა მოძრაობს ბარათზე გახ�
 scenery-head = მხოლოდ სათაური
 scenery-card = მთელი ბარათი
 calendars = კალენდრები
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

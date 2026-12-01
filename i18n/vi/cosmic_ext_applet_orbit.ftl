@@ -350,3 +350,5 @@ scenery-hint = Những gì chuyển động trên thẻ một lúc sau khi mở:
 scenery-head = Chỉ phần đầu
 scenery-card = Toàn bộ thẻ
 calendars = Các lịch
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

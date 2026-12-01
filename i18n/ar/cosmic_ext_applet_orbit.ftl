@@ -350,3 +350,5 @@ scenery-hint = ما يتحرك على البطاقة لبعض الوقت بعد 
 scenery-head = الترويسة فقط
 scenery-card = البطاقة كاملة
 calendars = التقويمات
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

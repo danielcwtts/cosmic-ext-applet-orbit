@@ -350,3 +350,5 @@ scenery-hint = Τι κινείται στην κάρτα για λίγο μετ�
 scenery-head = Μόνο η κεφαλίδα
 scenery-card = Ολόκληρη η κάρτα
 calendars = Ημερολόγια
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

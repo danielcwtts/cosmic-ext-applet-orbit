@@ -350,3 +350,5 @@ scenery-hint = Açıldıktan sonra bir süre kartta hareket edenler: gökyüzü,
 scenery-head = Yalnızca başlık
 scenery-card = Tüm kart
 calendars = Takvimler
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

@@ -350,3 +350,5 @@ scenery-hint = திறந்த பின் சிறிது நேரம�
 scenery-head = தலைப்பு மட்டும்
 scenery-card = முழு அட்டை
 calendars = நாட்காட்டிகள்
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

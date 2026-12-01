@@ -350,3 +350,5 @@ scenery-hint = Quo move se sur li carte un témpor pos li apertion: li ciel, li 
 scenery-head = Solmen li cap
 scenery-card = Li tot carte
 calendars = Calendares
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

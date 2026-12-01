@@ -350,3 +350,5 @@ scenery-hint = ᱡᱷᱤᱡᱽ ᱛᱟᱭᱚᱢ ᱛᱤᱥ ᱦᱟᱹᱵᱤᱡ ᱠ�
 scenery-head = ᱦᱮᱰᱟᱨ ᱜᱮ
 scenery-card = ᱥᱟᱱᱟᱢ ᱠᱟᱰ
 calendars = ᱠᱟᱞᱮᱱᱰᱟᱨ ᱠᱚ
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

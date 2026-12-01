@@ -350,3 +350,5 @@ scenery-hint = Ochilgandan keyin bir muddat kartada nima harakatlanadi: osmon, o
 scenery-head = Faqat sarlavha
 scenery-card = Butun karta
 calendars = Taqvimlar
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

@@ -57,8 +57,17 @@ impl App {
         hits
     }
 
-    /// Enter: the first tile pressed, else the first settings opened.
+    /// What's typed, if it's a sum or a conversion: worked out.
+    fn sum(&self) -> Option<(String, &'static str)> {
+        crate::calc::answer(&self.query, i18n::decimal_comma())
+    }
+
+    /// Enter: a sum copied, else the first tile pressed, else the first
+    /// settings opened.
     pub(super) fn first_hit(&self) -> Option<Message> {
+        if let Some((value, _)) = self.sum() {
+            return Some(Message::Copy(value));
+        }
         match self.tile_hits().first() {
             Some(tile) => Some(Message::TileClick(*tile)),
             None => self.settings_hits().first().map(|s| Message::OpenCardSettings(*s)),
@@ -74,6 +83,14 @@ impl App {
             .push(text::body(self.query.clone()).width(Length::Fill))
             .push(button::icon(icon::from_name("edit-clear-symbolic")).padding(4).on_press(Message::SearchClear));
         (container(row).padding([6, 10]).into(), Look::Flush)
+    }
+
+    /// "= 84" under what's typed: a click (or Enter) copies it.
+    pub(super) fn sum_line(&self) -> Option<(Element<'_, Message>, Look)> {
+        let (value, unit) = self.sum()?;
+        let icon_name = flourish::copy_icon(self.copied.as_ref(), &value);
+        let title = format!("= {value} {unit}").trim_end().to_string();
+        Some((self.item(icon::from_name(icon_name).into(), title, None, false, Some(Message::Copy(value))), Look::Padded))
     }
 
     /// Under what's found: settings to open; nothing found and none, a line saying so.

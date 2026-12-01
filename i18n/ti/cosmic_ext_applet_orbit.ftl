@@ -350,3 +350,5 @@ scenery-hint = ድሕሪ ምኽፋት ንቕሩብ እዋን ኣብ ካርድ �
 scenery-head = ርእሲ ጥራይ
 scenery-card = ምሉእ ካርድ
 calendars = ዓውደ ኣዋርሕ
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

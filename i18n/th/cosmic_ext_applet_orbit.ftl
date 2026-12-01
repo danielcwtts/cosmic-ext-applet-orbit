@@ -350,3 +350,5 @@ scenery-hint = สิ่งที่เคลื่อนไหวบนกา�
 scenery-head = เฉพาะส่วนหัว
 scenery-card = ทั้งการ์ด
 calendars = ปฏิทิน
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

@@ -350,3 +350,5 @@ scenery-hint = آنچه پس از باز شدن تا مدتی روی کارت ح
 scenery-head = فقط سرصفحه
 scenery-card = کل کارت
 calendars = تقویم‌ها
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

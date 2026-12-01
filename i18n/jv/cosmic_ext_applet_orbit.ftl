@@ -350,3 +350,5 @@ scenery-hint = Sing obah ing kertu sawetara wektu sawise dibukak: langit, gambar
 scenery-head = Mung header
 scenery-card = Kertu sakabehe
 calendars = Tanggalan
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

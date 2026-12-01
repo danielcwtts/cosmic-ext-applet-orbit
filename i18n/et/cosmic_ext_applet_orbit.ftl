@@ -350,3 +350,5 @@ scenery-hint = Mis liigub kaardil mõnda aega pärast avamist: taevas, kuu pilt.
 scenery-head = Ainult päis
 scenery-card = Kogu kaart
 calendars = Kalendrid
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

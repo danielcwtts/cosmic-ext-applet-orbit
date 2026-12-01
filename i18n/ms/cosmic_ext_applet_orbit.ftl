@@ -350,3 +350,5 @@ scenery-hint = Apa yang bergerak pada kad seketika selepas dibuka: langit, gamba
 scenery-head = Pengepala sahaja
 scenery-card = Seluruh kad
 calendars = Kalendar
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

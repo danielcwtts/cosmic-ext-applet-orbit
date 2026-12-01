@@ -350,3 +350,5 @@ scenery-hint = מה זז בכרטיס לזמן מה אחרי הפתיחה: הש�
 scenery-head = הכותרת בלבד
 scenery-card = הכרטיס כולו
 calendars = לוחות שנה
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

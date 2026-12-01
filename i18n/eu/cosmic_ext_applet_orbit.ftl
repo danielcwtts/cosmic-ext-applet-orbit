@@ -350,3 +350,5 @@ scenery-hint = Ireki ondoren txartelean denbora batez mugitzen dena: zerua, hila
 scenery-head = Goiburua soilik
 scenery-card = Txartel osoa
 calendars = Egutegiak
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

@@ -404,6 +404,8 @@ strings!(
     scenery_head,
     scenery_card,
     calendars,
+    sounds,
+    sounds_hint,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
@@ -503,6 +505,19 @@ pub fn month_title(date: jiff::civil::Date) -> String {
 /// "2:05 PM" or "14:05", as the region keeps time.
 pub fn clock(time: jiff::civil::Time) -> String {
     hour_minute(jiff::civil::date(2026, 1, 1), time)
+}
+
+/// Whether the region writes one and a half as "1,5".
+pub fn decimal_comma() -> bool {
+    static COMMA: LazyLock<bool> = LazyLock::new(|| {
+        let Some(locale) = ["LC_ALL", "LC_NUMERIC", "LANG"].iter().find_map(|var| parse(&std::env::var(var).ok()?)) else {
+            return false;
+        };
+        let Ok(half) = "1.5".parse::<icu::decimal::input::Decimal>() else { return false };
+        icu::decimal::DecimalFormatter::try_new((&locale).into(), Default::default())
+            .is_ok_and(|f| f.format_to_string(&half).contains(','))
+    });
+    *COMMA
 }
 
 /// The weekday a locale's weeks start on, Monday as 0.

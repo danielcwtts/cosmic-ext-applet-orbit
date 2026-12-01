@@ -350,3 +350,5 @@ scenery-hint = Hvad der bevæger sig på kortet et stykke tid efter åbning: him
 scenery-head = Kun overskriften
 scenery-card = Hele kortet
 calendars = Kalendere
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

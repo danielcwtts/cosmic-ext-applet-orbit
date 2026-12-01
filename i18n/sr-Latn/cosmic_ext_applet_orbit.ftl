@@ -350,3 +350,5 @@ scenery-hint = Šta se neko vreme posle otvaranja pomera na kartici: nebo, slika
 scenery-head = Samo zaglavlje
 scenery-card = Cela kartica
 calendars = Kalendari
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

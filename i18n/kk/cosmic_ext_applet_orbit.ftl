@@ -350,3 +350,5 @@ scenery-hint = Ашылғаннан кейін біраз уақыт карта�
 scenery-head = Тек тақырып
 scenery-card = Бүкіл карта
 calendars = Күнтізбелер
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

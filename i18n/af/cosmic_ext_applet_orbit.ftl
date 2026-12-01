@@ -350,3 +350,5 @@ scenery-hint = Wat ná oopmaak 'n rukkie op die kaart beweeg: die lug, die maand
 scenery-head = Net die kopstuk
 scenery-card = Hele kaart
 calendars = Kalenders
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

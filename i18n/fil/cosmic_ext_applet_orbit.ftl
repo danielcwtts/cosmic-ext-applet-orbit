@@ -350,3 +350,5 @@ scenery-hint = Ang gumagalaw sa card nang ilang sandali pagkabukas: ang langit, 
 scenery-head = Header lang
 scenery-card = Buong card
 calendars = Mga kalendaryo
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.

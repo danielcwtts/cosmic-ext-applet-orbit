@@ -350,3 +350,5 @@ scenery-hint = Какво се движи по картата известно �
 scenery-head = Само заглавието
 scenery-card = Цялата карта
 calendars = Календари
+sounds = Sounds
+sounds-hint = A soft click on the tiles, a chime when a timer ends.
