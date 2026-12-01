@@ -616,11 +616,17 @@ impl Settings {
                     p.panel_icons,
                     |p, v| p.panel_icons = v,
                 )))
-                .add(settings::item::builder(T.panel_spacing).flex_control(segments(
-                    vec![(Spacing::Native, T.native), (Spacing::Small, T.small), (Spacing::Medium, T.medium), (Spacing::Large, T.large)],
-                    p.spacing,
-                    |p, v| p.spacing = v,
-                )))
+                // A dropdown, not segments: four of them don't fit beside the
+                // label, and wrapped under it they sat left-aligned and spilled
+                // out of narrow windows.
+                .add(settings::item(
+                    T.panel_spacing,
+                    pick(
+                        vec![(Spacing::Native, T.native), (Spacing::Small, T.small), (Spacing::Medium, T.medium), (Spacing::Large, T.large)],
+                        p.spacing,
+                        |p, v| p.spacing = v,
+                    ),
+                ))
                 .add(
                     settings::item::builder(T.group_icons)
                         .description(T.group_icons_hint)
