@@ -233,6 +233,7 @@ animations = Animații
 other-devices = Alte dispozitive
 popup = Fereastră pop-up
 add-cards = Adaugă carduri
+add-tiles = Adaugă plăci
 animations-hint = Mișcare la deschiderea ferestrei pop-up.
 panel-icons-hint = Ce plăci de setări rapide apar pe panou.
 weather-panel-hint = Temperatura și starea vremii acum.

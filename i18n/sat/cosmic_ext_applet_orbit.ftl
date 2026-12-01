@@ -233,6 +233,7 @@ animations = ᱮᱱᱤᱢᱮᱥᱚᱱ
 other-devices = ᱮᱴᱟᱜ ᱰᱤᱵᱷᱟᱭᱤᱥ
 popup = ᱯᱚᱯᱟᱯ
 add-cards = ᱠᱟᱰ ᱥᱮᱞᱮᱫ ᱢᱮ
+add-tiles = ᱴᱟᱭᱤᱞ ᱠᱚ ᱥᱮᱞᱮᱫ ᱢᱮ
 animations-hint = ᱯᱚᱯᱟᱯ ᱠᱷᱩᱞᱟᱹ ᱚᱠᱛᱮ ᱦᱤᱞᱚᱜ᱾
 panel-icons-hint = ᱯᱮᱱᱮᱞ ᱨᱮ ᱚᱠᱟ ᱞᱚᱜᱚᱱ ᱥᱟᱡᱟᱣ ᱴᱟᱭᱤᱞ ᱠᱚ ᱧᱮᱞᱚᱜᱼᱟ᱾
 weather-panel-hint = ᱱᱤᱛᱚᱜᱟᱜ ᱞᱟᱹᱠᱷᱤ ᱟᱨ ᱦᱚᱭ ᱫᱟᱜ᱾

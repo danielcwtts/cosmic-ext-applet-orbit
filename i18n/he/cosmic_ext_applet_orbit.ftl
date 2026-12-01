@@ -233,6 +233,7 @@ animations = הנפשות
 other-devices = מכשירים אחרים
 popup = חלון קופץ
 add-cards = הוספת כרטיסים
+add-tiles = הוספת אריחים
 animations-hint = תנועה כשהחלון הקופץ נפתח.
 panel-icons-hint = אילו אריחי הגדרות מהירות מופיעים בלוח.
 weather-panel-hint = הטמפרטורה ומזג האוויר כעת.

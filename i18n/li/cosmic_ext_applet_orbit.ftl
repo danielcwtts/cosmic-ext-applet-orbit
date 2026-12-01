@@ -233,6 +233,7 @@ animations = Animaties
 other-devices = Anger apparate
 popup = Pop-up
 add-cards = Kaarte biedoon
+add-tiles = Tegels biedoon
 animations-hint = Beweging es 't pop-upvenster opegeit.
 panel-icons-hint = Welke tegels veur snel instellinge op 't paneel sjtaon.
 weather-panel-hint = Hujige temperatuur en 't weer.

@@ -233,6 +233,7 @@ animations = Animasies
 other-devices = Ander toestelle
 popup = Opspringvenster
 add-cards = Voeg kaarte by
+add-tiles = Voeg teëls by
 animations-hint = Beweging wanneer die opspringvenster oopmaak.
 panel-icons-hint = Watter vinnige-instelling-teëls op die paneel verskyn.
 weather-panel-hint = Huidige temperatuur en toestand.

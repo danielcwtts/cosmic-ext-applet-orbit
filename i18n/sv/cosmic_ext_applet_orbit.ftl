@@ -233,6 +233,7 @@ animations = Animationer
 other-devices = Andra enheter
 popup = Popupfönster
 add-cards = Lägg till kort
+add-tiles = Lägg till rutor
 animations-hint = Rörelse när popupfönstret öppnas.
 panel-icons-hint = Vilka snabbinställningsrutor som visas i panelen.
 weather-panel-hint = Aktuell temperatur och väderlek.

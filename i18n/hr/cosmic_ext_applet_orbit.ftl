@@ -233,6 +233,7 @@ animations = Animacije
 other-devices = Ostali uređaji
 popup = Skočni prozor
 add-cards = Dodaj kartice
+add-tiles = Dodaj pločice
 animations-hint = Pokret pri otvaranju skočnog prozora.
 panel-icons-hint = Koje se pločice brzih postavki pojavljuju na ploči.
 weather-panel-hint = Trenutačna temperatura i vremenski uvjeti.

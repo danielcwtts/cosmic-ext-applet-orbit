@@ -233,6 +233,7 @@ animations = Animationer
 other-devices = Andre enheder
 popup = Pop op-vindue
 add-cards = Tilføj kort
+add-tiles = Tilføj fliser
 animations-hint = Bevægelse når pop op-vinduet åbner.
 panel-icons-hint = Hvilke fliser med hurtige indstillinger der vises i panelet.
 weather-panel-hint = Aktuel temperatur og vejrforhold.

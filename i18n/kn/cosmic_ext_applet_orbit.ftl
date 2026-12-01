@@ -233,6 +233,7 @@ animations = ಅನಿಮೇಷನ್‌ಗಳು
 other-devices = ಇತರ ಸಾಧನಗಳು
 popup = ಪಾಪ್‌ಅಪ್
 add-cards = ಕಾರ್ಡ್‌ಗಳನ್ನು ಸೇರಿಸಿ
+add-tiles = ಟೈಲ್‌ಗಳನ್ನು ಸೇರಿಸಿ
 animations-hint = ಪಾಪ್‌ಅಪ್ ತೆರೆಯುವಾಗಿನ ಚಲನೆ.
 panel-icons-hint = ಪ್ಯಾನೆಲ್‌ನಲ್ಲಿ ಯಾವ ತ್ವರಿತ ಸೆಟ್ಟಿಂಗ್ ಟೈಲ್‌ಗಳು ಕಾಣಿಸುತ್ತವೆ.
 weather-panel-hint = ಈಗಿನ ತಾಪಮಾನ ಮತ್ತು ಸ್ಥಿತಿ.

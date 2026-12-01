@@ -233,6 +233,7 @@ animations = Animatsiyalar
 other-devices = Boshqa qurilmalar
 popup = Qalqib chiquvchi oyna
 add-cards = Kartalar qoʻshish
+add-tiles = Plitkalar qoʻshish
 animations-hint = Qalqib chiquvchi oyna ochilgandagi harakat.
 panel-icons-hint = Panelda qaysi tezkor sozlama plitkalari koʻrinadi.
 weather-panel-hint = Hozirgi harorat va ob-havo holati.

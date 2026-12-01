@@ -233,6 +233,7 @@ animations = ኣኒሜሽን
 other-devices = ካልኦት መሳርሒታት
 popup = ፖፕኣፕ
 add-cards = ካርድታት ወስኽ
+add-tiles = ሰሌዳታት ወስኽ
 animations-hint = ፖፕኣፕ ክኽፈት ከሎ ዘሎ ምንቅስቓስ።
 panel-icons-hint = ኣየኖት ሰሌዳታት ቅልጡፍ ቅጥዕታት ኣብ ፓነል ከም ዝርኣዩ።
 weather-panel-hint = ናይ ሕጂ ሙቐት ኣየርን ኩነታትን።

@@ -233,6 +233,7 @@ animations = Анімацыі
 other-devices = Іншыя прылады
 popup = Усплывальнае акно
 add-cards = Дадаць карткі
+add-tiles = Дадаць пліткі
 animations-hint = Рух пры адкрыцці ўсплывальнага акна.
 panel-icons-hint = Якія пліткі хуткіх налад паказваюцца на панэлі.
 weather-panel-hint = Бягучая тэмпература і надвор'е.

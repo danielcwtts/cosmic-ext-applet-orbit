@@ -233,6 +233,7 @@ animations = Tunuɣin
 other-devices = Ibenkan nniḍen
 popup = Asfaylu udhim
 add-cards = Rnu takarḍiwin
+add-tiles = Rnu tifelwin
 animations-hint = Amussu mi ara yeldi usfaylu udhim.
 panel-icons-hint = Anwi tiṭwilin n yiɣewwaṛen iruraden ara d-ibanen deg ugalis.
 weather-panel-hint = Tazɣelt d tegnawt n tura.

@@ -233,6 +233,7 @@ animations = Animasjonar
 other-devices = Andre einingar
 popup = Sprettoppvindauge
 add-cards = Legg til kort
+add-tiles = Legg til fliser
 animations-hint = Rørsle når sprettoppvindauget opnar seg.
 panel-icons-hint = Kva for snøggknapp-fliser som visest på panelet.
 weather-panel-hint = Temperatur og vêr no.

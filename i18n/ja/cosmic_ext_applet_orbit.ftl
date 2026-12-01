@@ -233,6 +233,7 @@ animations = アニメーション
 other-devices = その他のデバイス
 popup = ポップアップ
 add-cards = カードを追加
+add-tiles = タイルを追加
 animations-hint = ポップアップを開くときの動き。
 panel-icons-hint = パネルに表示するクイック設定タイル。
 weather-panel-hint = 現在の気温と天気。

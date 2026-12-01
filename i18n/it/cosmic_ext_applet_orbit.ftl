@@ -233,6 +233,7 @@ animations = Animazioni
 other-devices = Altri dispositivi
 popup = Finestra a comparsa
 add-cards = Aggiungi schede
+add-tiles = Aggiungi riquadri
 animations-hint = Movimento all'apertura della finestra a comparsa.
 panel-icons-hint = Quali riquadri delle impostazioni rapide compaiono nel pannello.
 weather-panel-hint = Temperatura e condizioni attuali.

@@ -233,6 +233,7 @@ animations = Animaciones
 other-devices = Otros dispositivos
 popup = Ventana emergente
 add-cards = Añadir tarjetas
+add-tiles = Añadir mosaicos
 animations-hint = Movimiento al abrirse la ventana emergente.
 panel-icons-hint = Qué mosaicos de ajustes rápidos aparecen en el panel.
 weather-panel-hint = Temperatura y estado actuales.

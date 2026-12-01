@@ -233,6 +233,7 @@ animations = অ্যানিমেশন
 other-devices = অন্যান্য ডিভাইস
 popup = পপআপ
 add-cards = কার্ড যোগ করুন
+add-tiles = টাইল যোগ করুন
 animations-hint = পপআপ খোলার সময় অ্যানিমেশন।
 panel-icons-hint = কোন দ্রুত সেটিংস টাইলগুলো প্যানেলে দেখাবে।
 weather-panel-hint = বর্তমান তাপমাত্রা ও আবহাওয়ার অবস্থা।

@@ -233,6 +233,7 @@ animations = Beòthachaidhean
 other-devices = Uidheaman eile
 popup = Priob-uinneag
 add-cards = Cuir cairtean ris
+add-tiles = Cuir leacan ris
 animations-hint = Gluasad nuair a dh'fhosglas a' phriob-uinneag.
 panel-icons-hint = Dè na leacan grad-roghainnean a nochdas air a' phanail.
 weather-panel-hint = An teòthachd 's an aimsir an-dràsta.

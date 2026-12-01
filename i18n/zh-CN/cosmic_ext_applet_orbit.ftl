@@ -233,6 +233,7 @@ animations = 动画
 other-devices = 其他设备
 popup = 弹出窗口
 add-cards = 添加卡片
+add-tiles = 添加磁贴
 animations-hint = 弹出窗口打开时的动画。
 panel-icons-hint = 在面板上显示哪些快捷设置磁贴。
 weather-panel-hint = 当前温度和天气状况。

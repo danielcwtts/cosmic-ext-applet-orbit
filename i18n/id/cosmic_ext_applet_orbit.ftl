@@ -233,6 +233,7 @@ animations = Animasi
 other-devices = Perangkat lain
 popup = Popup
 add-cards = Tambah kartu
+add-tiles = Tambah ubin
 animations-hint = Gerakan saat popup terbuka.
 panel-icons-hint = Ubin pengaturan cepat mana yang muncul di panel.
 weather-panel-hint = Suhu dan kondisi saat ini.

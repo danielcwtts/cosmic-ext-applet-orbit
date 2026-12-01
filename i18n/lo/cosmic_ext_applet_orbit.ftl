@@ -233,6 +233,7 @@ animations = ພາບເຄື່ອນໄຫວ
 other-devices = ອຸປະກອນອື່ນ
 popup = ປັອບອັບ
 add-cards = ເພີ່ມບັດ
+add-tiles = ເພີ່ມແຜ່ນ
 animations-hint = ການເຄື່ອນໄຫວເມື່ອເປີດປັອບອັບ.
 panel-icons-hint = ແຜ່ນການຕັ້ງຄ່າດ່ວນໃດທີ່ຈະສະແດງໃນແຜງ.
 weather-panel-hint = ອຸນຫະພູມ ແລະ ສະພາບອາກາດປັດຈຸບັນ.

@@ -233,6 +233,7 @@ animations = Animacions
 other-devices = Autres periferics
 popup = Fenèstra sorgissenta
 add-cards = Apondre de cartas
+add-tiles = Apondre de tèulas
 animations-hint = Movement a la dobertura de la fenèstra sorgissenta.
 panel-icons-hint = Quinas tèulas de paramètres rapids apareisson sul panèl.
 weather-panel-hint = Temperatura e condicions actualas.
