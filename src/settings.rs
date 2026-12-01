@@ -23,6 +23,8 @@ use crate::{
 };
 
 const HOME: &str = "https://github.com/danielhanzs/cosmic-ext-applet-orbit";
+/// Orbit's website (GitHub Pages, from site/).
+const SITE: &str = "https://danielhanzs.github.io/cosmic-ext-applet-orbit/";
 
 /// Runs the window; or, with one open already, brings that one up (on the
 /// card's page, if one is named).
@@ -1497,7 +1499,7 @@ impl Settings {
             ])
         };
         let links = [
-            (T.website, HOME.to_string()),
+            (T.website, SITE.to_string()),
             (T.report_problem, format!("{HOME}/issues")),
             (T.help_translate, format!("{HOME}/tree/main/i18n")),
         ];
