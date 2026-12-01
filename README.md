@@ -2,7 +2,7 @@
   <img src="data/icons/scalable/apps/io.github.danielhanzs.CosmicExtAppletOrbit.svg" width="96" alt="">
   <h1>Orbit</h1>
   <p>
-    <a href="https://danielhanzs.github.io/cosmic-ext-applet-orbit/">Website</a> ·
+    <a href="https://orbit.dhanzs.dev/">Website</a> ·
     <a href="#install">Install</a> ·
     <a href="#whats-in-it">What's in it</a> ·
     <a href="#troubleshooting">Troubleshooting</a> ·

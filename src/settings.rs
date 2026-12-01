@@ -24,7 +24,7 @@ use crate::{
 
 const HOME: &str = "https://github.com/danielhanzs/cosmic-ext-applet-orbit";
 /// Orbit's website (GitHub Pages, from site/).
-const SITE: &str = "https://danielhanzs.github.io/cosmic-ext-applet-orbit/";
+const SITE: &str = "https://orbit.dhanzs.dev/";
 
 /// Runs the window; or, with one open already, brings that one up (on the
 /// card's page, if one is named).
