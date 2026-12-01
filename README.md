@@ -235,8 +235,8 @@ line on what it does:
 - **Tiles**: the tile grid, tiles to add, and your own tiles.
 - **Cards**: which cards show, in which column and order; an arrow by a
   card opens its own settings on a page of their own — the weather's (its
-  place, details, hours, days and colors), the clocks' cities, whether the
-  AI usage shows on the panel.
+  place, details, hours, days and colors), the clocks' cities, and the AI
+  usage's status, Claude Code setup and panel meter.
 - **About**: version, links, license.
 
 ### VPN and Wi-Fi passwords that just work

@@ -1,205 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The editor: its tabs, the tiles, the cards and their settings.
+//! The editor: the tiles, and the way to the rest of the settings.
 
 use super::*;
 
 impl App {
+    /// The editor: the tiles, arranged where they show; everything else is
+    /// in the settings window, a row away at the bottom.
     pub(super) fn edit_page(&self) -> Element<'_, Message> {
-        let mut header = widget::Row::new()
+        let header = widget::Row::new()
             .spacing(8)
             .align_y(Alignment::Center)
             .push(button::icon(icon::from_name("go-previous-symbolic")).padding(8).on_press(Message::Page(Page::Main)))
-            .push(text::title4(T.edit).width(Length::Fill));
-        if self.edit_tab == EditTab::Tiles {
-            header = header.push(widget::tooltip(
+            .push(text::title4(T.edit).width(Length::Fill))
+            .push(widget::tooltip(
                 button::icon(icon::from_name("edit-undo-symbolic")).padding(8).on_press(Message::ResetTiles),
                 text::caption(T.reset),
                 widget::tooltip::Position::Bottom,
             ));
-        }
-        // Tabs: the picked one in the accent, underlined.
-        let mut tabs = widget::Row::new();
-        for (tab, name) in
-            [
-                (EditTab::Appearance, T.appearance),
-                (EditTab::Panel, T.panel),
-                (EditTab::Tiles, T.tiles),
-                (EditTab::Cards, T.cards),
-                (EditTab::About, T.about),
-            ]
-        {
-            let picked = tab == self.edit_tab;
-            let label = button::custom(
-                container(text::body(name).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).clip(true),
-            )
-                .class(style::flat())
-                .padding([8, 4])
-                .width(Length::Fill)
-                .on_press(Message::EditTab(tab));
-            let line = container(widget::space())
-                .width(Length::Fill)
-                .height(Length::Fixed(2.0))
-                .class(theme::Container::custom(move |theme| container::Style {
-                    background: picked.then(|| Color::from(theme.cosmic().accent_color()).into()),
-                    ..Default::default()
-                }));
-            let label: Element<'_, Message> = if picked {
-                container(label).class(theme::Container::custom(|theme| container::Style {
-                    text_color: Some(theme.cosmic().accent_text_color().into()),
-                    ..Default::default()
-                }))
-                .into()
-            } else {
-                label.into()
-            };
-            tabs = tabs.push(widget::Column::new().width(Length::Fill).push(label).push(line));
-        }
+        // As COSMIC's own applets end: a row to their settings.
+        let settings = button::custom(text::body(T.orbit_settings))
+            .class(theme::Button::MenuItem)
+            .padding([8, 10])
+            .width(Length::Fill)
+            .on_press(Message::OpenSettings(None));
         widget::Column::new()
             .spacing(12)
             .push(header)
-            .push(tabs)
-            .push(match self.edit_tab {
-                EditTab::Appearance => self.edit_appearance(),
-                EditTab::Panel => self.edit_panel(),
-                EditTab::Tiles => self.edit_tiles(),
-                EditTab::Cards => self.edit_cards(),
-                EditTab::About => self.edit_about(),
-            })
-            .into()
-    }
-
-    /// How the popup opens and sits, and the tiles' look.
-    pub(super) fn edit_appearance(&self) -> Element<'_, Message> {
-        use crate::config::TileStyle;
-        let opens = widget::Column::new()
-            .spacing(10)
-            .push(option(T.dropdown, T.dropdown_hint, Layout::Dropdown, self.prefs.layout, Message::SetLayout))
-            .push(option(T.side, T.side_hint, Layout::Side, self.prefs.layout, Message::SetLayout))
-            .push(option(T.fullscreen, T.fullscreen_hint, Layout::Fullscreen, self.prefs.layout, Message::SetLayout));
-        let mut column_count = widget::Row::new().spacing(4);
-        for n in 1..=3u8 {
-            column_count = column_count.push(choice(n.to_string(), n as usize == self.prefs.columns(), Message::SetColumns(n)));
-        }
-        let looks = widget::Column::new()
-            .spacing(10)
-            .push(option(T.style_high, T.style_high_hint, TileStyle::High, self.prefs.tile_style, Message::TileStyle))
-            .push(option(T.style_medium, T.style_medium_hint, TileStyle::Medium, self.prefs.tile_style, Message::TileStyle))
-            .push(option(T.style_low, T.style_low_hint, TileStyle::Low, self.prefs.tile_style, Message::TileStyle));
-        widget::Column::new()
-            .spacing(16)
-            .push(group(T.layout, T.layout_hint, opens.into()))
-            .push(group(
-                T.columns,
-                T.columns_hint,
-                widget::Column::new()
-                    .spacing(10)
-                    .push(column_count)
-                    .push(described(switch(T.islands, self.prefs.islands, Message::SetIslands), T.islands_hint))
-                    .push(switch(T.animations, self.prefs.animate, Message::Animate))
-                    .into(),
-            ))
-            .push(group(T.tile_style, T.tile_style_hint, looks.into()))
-            .into()
-    }
-
-    /// What the button on the panel shows, and the marks it puts up.
-    pub(super) fn edit_panel(&self) -> Element<'_, Message> {
-        use crate::config::WifiBadge;
-        let mut icons = widget::Row::new().spacing(4);
-        for (mode, name) in [(PanelIcons::None, T.icons_none), (PanelIcons::Active, T.icons_active), (PanelIcons::All, T.icons_all)] {
-            icons = icons.push(choice(name, mode == self.prefs.panel_icons, Message::PanelIcons(mode)));
-        }
-        let mut spacing = widget::Row::new().spacing(4);
-        for (size, name) in
-            [(Spacing::Small, T.small), (Spacing::Medium, T.medium), (Spacing::Large, T.large), (Spacing::Native, T.native)]
-        {
-            spacing = spacing.push(choice(name, size == self.prefs.spacing, Message::SetSpacing(size)));
-        }
-        let mut wifi = widget::Row::new().spacing(4);
-        for (badge, name) in [
-            (WifiBadge::Off, T.off),
-            (WifiBadge::HalfMinute, "30 s"),
-            (WifiBadge::Minute, "1 min"),
-            (WifiBadge::FiveMinutes, "5 min"),
-            (WifiBadge::Back, T.until_back),
-        ] {
-            wifi = wifi.push(choice(name, badge == self.prefs.wifi_badge, Message::WifiBadge(badge)));
-        }
-        widget::Column::new()
-            .spacing(16)
-            .push(group(
-                T.panel,
-                T.panel_hint,
-                widget::Column::new()
-                    .spacing(10)
-                    .push(switch(T.show_clock, self.prefs.clock, Message::ShowClock))
-                    .push(text::body(T.panel_icons))
-                    .push(icons)
-                    .push(text::body(T.panel_spacing))
-                    .push(spacing)
-                    .into(),
-            ))
-            // Everything else the panel can show, in one place.
-            .push(group(
-                T.on_panel,
-                T.on_panel_hint,
-                widget::Column::new()
-                    .spacing(10)
-                    .push(switch(T.weather, self.prefs.weather_panel, Message::WeatherPanel))
-                    .push(switch(T.pomodoro, self.prefs.pomodoro_panel, Message::PomodoroPanel))
-                    .push(switch(T.section_usage, self.prefs.usage_panel, Message::UsagePanel))
-                    .into(),
-            ))
-            .push(group(
-                T.badges,
-                T.badges_hint,
-                widget::Column::new()
-                    .spacing(10)
-                    .push(described(switch(T.low_battery, self.prefs.low_battery_badge, Message::LowBatteryBadge), T.low_battery_hint))
-                    .push(described(text::body(T.wifi_dropped).into(), T.wifi_dropped_hint))
-                    .push(wifi)
-                    .into(),
-            ))
-            .into()
-    }
-
-    /// Who made Orbit, and where to find more.
-    pub(super) fn edit_about(&self) -> Element<'_, Message> {
-        const HOME: &str = "https://github.com/danielhanzs/cosmic-ext-applet-orbit";
-        let link = |label: &'static str, url: String| {
-            button::custom(
-                widget::Row::new()
-                    .spacing(8)
-                    .align_y(Alignment::Center)
-                    .push(text::body(label).width(Length::Fill))
-                    .push(icon::from_name("go-next-symbolic").size(16)),
-            )
-            .class(style::flat())
-            .padding([8, 10])
-            .width(Length::Fill)
-            .on_press(Message::OpenUrl(url))
-        };
-        widget::Column::new()
-            .spacing(12)
+            .push(self.edit_tiles())
             .push(
                 widget::Column::new()
                     .spacing(4)
-                    .push(text::title3("Orbit"))
-                    .push(text::caption(format!("{} {}", T.version, env!("CARGO_PKG_VERSION"))))
-                    .push(text::body(T.about_text)),
+                    .push(widget::divider::horizontal::light())
+                    .push(settings),
             )
-            .push(
-                widget::Row::new()
-                    .push(text::body(T.developer).width(Length::Fill))
-                    .push(text::body("Dániel Hánzs")),
-            )
-            .push(widget::Row::new().push(text::body(T.license).width(Length::Fill)).push(text::body("GPL-3.0")))
-            .push(widget::divider::horizontal::light())
-            .push(link(T.website, HOME.to_string()))
-            .push(link(T.report_problem, format!("{HOME}/issues")))
-            .push(link(T.help_translate, format!("{HOME}/tree/main/i18n")))
-            .push(text::caption(T.trademark))
             .into()
     }
 
@@ -324,7 +158,7 @@ impl App {
 
         widget::Column::new()
             .spacing(16)
-            .push(group(T.tiles, T.edit_hint, column.into()))
+            .push(widget::Column::new().spacing(10).push(text::caption(T.edit_hint)).push(column))
             .push(group(T.your_tiles, T.your_tiles_hint, self.edit_custom()))
             .into()
     }
@@ -408,224 +242,5 @@ impl App {
             column = column.push(widget::scrollable::horizontal(row.padding([0, 0, 8, 0])));
         }
         column.into()
-    }
-
-    /// The popup's cards: shown or not, in which column and order.
-    pub(super) fn edit_sections(&self) -> Element<'_, Message> {
-        // The popup's parts: shown or not, moved up and down.
-        let mut sections = widget::Column::new().spacing(2);
-        let columns = self.prefs.columns();
-        let mut order: Vec<usize> = (0..self.prefs.sections.len()).collect();
-        order.sort_by_key(|&i| self.prefs.column(self.prefs.sections[i]));
-        for i in order {
-            let section = self.prefs.sections[i];
-            let column = self.prefs.column(section);
-            let mut row = widget::Row::new()
-                .spacing(4)
-                .align_y(Alignment::Center)
-                .push(text::body(section_name(section)).width(Length::Fill));
-            if columns > 1 {
-                row = row
-                    .push(button::icon(icon::from_name("go-previous-symbolic")).on_press_maybe((column > 0).then_some(Message::SectionColumn(section, false))))
-                    .push(text::caption((column + 1).to_string()))
-                    .push(button::icon(icon::from_name("go-next-symbolic")).on_press_maybe((column + 1 < columns).then_some(Message::SectionColumn(section, true))));
-            }
-            sections = sections.push(
-                row.push(button::icon(icon::from_name("go-up-symbolic")).on_press_maybe(self.neighbor(i, true).map(|_| Message::MoveSection(i, true))))
-                    .push(button::icon(icon::from_name("go-down-symbolic")).on_press_maybe(self.neighbor(i, false).map(|_| Message::MoveSection(i, false))))
-                    .push(widget::toggler(true).on_toggle_maybe((section != Section::Status).then_some(move |on| Message::ShowSection(section, on))))
-                    .push(settings_arrow(section)),
-            );
-        }
-        for section in Section::ALL.iter().filter(|s| !self.prefs.sections.contains(s)) {
-            sections = sections.push(
-                widget::Row::new()
-                    .spacing(4)
-                    .align_y(Alignment::Center)
-                    .push(text::body(section_name(*section)).width(Length::Fill))
-                    .push(widget::toggler(false).on_toggle(|on| Message::ShowSection(*section, on)))
-                    .push(settings_arrow(*section)),
-            );
-        }
-        sections.into()
-    }
-
-    /// Which cards show and where; or, with one picked, its own settings.
-    pub(super) fn edit_cards(&self) -> Element<'_, Message> {
-        let Some(section) = self.card_page else {
-            return group(T.cards, T.cards_hint, self.edit_sections());
-        };
-        let (description, settings) = match section {
-            Section::Weather => (T.weather_hint, self.weather_settings()),
-            Section::Clocks => (T.clocks_hint, self.clock_settings()),
-            _ => (T.on_panel_hint, switch(T.show_on_panel, self.prefs.usage_panel, Message::UsagePanel)),
-        };
-        widget::Column::new()
-            .spacing(12)
-            .push(
-                widget::Row::new()
-                    .spacing(8)
-                    .align_y(Alignment::Center)
-                    .push(button::icon(icon::from_name("go-previous-symbolic")).padding(6).on_press(Message::CardPage(None)))
-                    .push(text::title4(section_name(section))),
-            )
-            .push(text::caption(description))
-            .push(settings)
-            .into()
-    }
-
-    /// The weather card's: where, what the line says, the hours and the days.
-    fn weather_settings(&self) -> Element<'_, Message> {
-        let city = widget::text_input(T.city_auto, self.city_input.as_str())
-            .on_input(Message::City)
-            .on_submit(|_| Message::CitySubmit);
-        let mut weather = widget::Column::new()
-            .spacing(10)
-            .push(widget::Row::new().spacing(8).align_y(Alignment::Center).push(text::body(T.city)).push(city))
-            .push(self.places.iter().fold(widget::Column::new(), |column, place| {
-                column.push(
-                    button::custom(text::body(place.label()))
-                        .class(style::flat())
-                        .padding([6, 10])
-                        .width(Length::Fill)
-                        .on_press(Message::PickPlace(place.clone())),
-                )
-            }))
-            ;
-        // A setting's name, then its choices, wrapped to the next line when they don't fit.
-        let pick = |name: &'static str, choices: Vec<Element<'static, Message>>| -> Element<'static, Message> {
-            widget::Column::new().spacing(6).push(text::body(name)).push(widget::flex_row(choices)).into()
-        };
-        let measures = |list: &[Measure], now: Measure, message: fn(Measure) -> Message| {
-            list.iter().map(|&m| choice(measure_name(m), m == now, message(m)).into()).collect::<Vec<_>>()
-        };
-        let p = &self.prefs;
-        weather = weather.push(pick(
-            T.weather_details,
-            Detail::ALL
-                .iter()
-                .map(|&d| {
-                    let on = p.weather_details.contains(&d);
-                    choice(detail_name(d), on, Message::WeatherDetail(d, !on)).into()
-                })
-                .collect(),
-        ));
-        weather = weather.push(switch(T.hourly, p.weather_hourly, Message::WeatherHourly));
-        if p.weather_hourly {
-            weather = weather
-                .push(pick(
-                    T.hours_look,
-                    [(HourStyle::Bar, T.style_bar), (HourStyle::Strip, T.style_strip)]
-                        .into_iter()
-                        .map(|(style, name)| choice(name, style == p.weather_style, Message::WeatherStyle(style)).into())
-                        .collect(),
-                ))
-                .push(pick(T.hours, [6u8, 12, 24, 48].iter().map(|&n| choice(n.to_string(), n == p.weather_hours, Message::WeatherHours(n)).into()).collect()))
-                .push(pick(
-                    T.hour_measure,
-                    measures(
-                        &[Measure::Off, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Humidity, Measure::Uv],
-                        p.weather_hour_measure,
-                        Message::HourMeasure,
-                    ),
-                ));
-            weather = match p.weather_style {
-                HourStyle::Strip => weather.push(switch(T.sun_times, p.weather_sun, Message::WeatherSun)),
-                HourStyle::Bar => weather
-                    .push(pick(
-                        T.bar_label,
-                        [(BarLabel::Icon, T.label_icon), (BarLabel::Name, T.label_name), (BarLabel::Off, T.off)]
-                            .into_iter()
-                            .map(|(label, name)| choice(name, label == p.weather_bar_label, Message::WeatherBarLabel(label)).into())
-                            .collect(),
-                    ))
-                    .push(pick(
-                        T.label_every,
-                        [1u8, 2, 3, 4, 6].iter().map(|&n| choice(n.to_string(), n == p.weather_label_every, Message::LabelEvery(n)).into()).collect(),
-                    ))
-                    .push(switch(T.bar_temperatures, p.weather_bar_temperatures, Message::BarTemperatures)),
-            };
-        }
-        weather = weather
-            .push(pick(T.days, [3u8, 5, 7].iter().map(|&n| choice(n.to_string(), n == p.weather_days, Message::WeatherDays(n)).into()).collect()))
-            .push(pick(
-                T.day_measure,
-                measures(
-                    &[Measure::Temperature, Measure::Chance, Measure::Amount, Measure::Wind, Measure::Uv],
-                    p.weather_day_measure,
-                    Message::DayMeasure,
-                ),
-            ));
-        weather = weather.push(pick(
-            T.palette,
-            [(Palette::Theme, T.palette_theme), (Palette::Colorful, T.palette_colorful), (Palette::Accent, T.palette_accent)]
-                .into_iter()
-                .map(|(palette, name)| choice(name, palette == p.weather_palette, Message::WeatherPalette(palette)).into())
-                .collect(),
-        ));
-        if p.weather_day_measure == Measure::Temperature {
-            weather = weather.push(switch(T.now_dot, p.weather_now_dot, Message::NowDot));
-        }
-        weather
-            .push(switch(T.decimals, p.weather_decimals, Message::WeatherDecimals))
-            .push(switch(T.show_on_panel, p.weather_panel, Message::WeatherPanel))
-            .into()
-    }
-
-    /// The clocks card's: other places' time zones.
-    fn clock_settings(&self) -> Element<'_, Message> {
-        let mut clocks = widget::Column::new().spacing(10);
-        for (i, zone) in self.prefs.clocks.iter().enumerate() {
-            clocks = clocks.push(
-                widget::Row::new()
-                    .align_y(Alignment::Center)
-                    .push(text::body(zone.replace('_', " ")).width(Length::Fill))
-                    .push(button::icon(icon::from_name("list-remove-symbolic")).on_press(Message::RemoveClock(i))),
-            );
-        }
-        clocks = clocks
-            .push(widget::text_input(T.add_clock, self.clock_input.as_str()).on_input(Message::ClockInput))
-            .push(self.clock_matches.iter().fold(widget::Column::new(), |column, zone| {
-                column.push(
-                    button::custom(text::body(zone.replace('_', " ")))
-                        .class(style::flat())
-                        .padding([6, 10])
-                        .width(Length::Fill)
-                        .on_press(Message::AddClock(zone.clone())),
-                )
-            }));
-        clocks.into()
-    }
-}
-
-/// An arrow to a card's own settings, for those that have some.
-fn settings_arrow(section: Section) -> Element<'static, Message> {
-    if matches!(section, Section::Weather | Section::Clocks | Section::Usage) {
-        button::icon(icon::from_name("go-next-symbolic")).on_press(Message::CardPage(Some(section))).into()
-    } else {
-        // As wide, so the togglers line up.
-        widget::space().width(Length::Fixed(32.0)).into()
-    }
-}
-
-fn measure_name(measure: Measure) -> &'static str {
-    match measure {
-        Measure::Off => T.off,
-        Measure::Temperature => T.measure_temperature,
-        Measure::Chance => T.measure_chance,
-        Measure::Amount => T.measure_amount,
-        Measure::Wind => T.wind,
-        Measure::Humidity => T.humidity,
-        Measure::Uv => T.uv_index,
-    }
-}
-
-fn detail_name(detail: Detail) -> &'static str {
-    match detail {
-        Detail::FeelsLike => T.feels_like,
-        Detail::Wind => T.wind,
-        Detail::Humidity => T.humidity,
-        Detail::Uv => T.uv_index,
-        Detail::Sun => T.sun_times,
     }
 }

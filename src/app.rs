@@ -20,7 +20,7 @@ use crate::{
     agent,
     audio::{self, Audio},
     calendar::{self, Event},
-    config::{BarLabel, DARK, DND, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing},
+    config::{BarLabel, DARK, DND, Detail, HourStyle, Layout, Measure, PanelIcons, Prefs, Section},
     icons,
     desktop,
     style,
@@ -351,9 +351,6 @@ pub struct App {
     stream_drag: Option<(u32, f32)>,
     /// The sound card's device list open: inputs (true) or outputs.
     picking: Option<bool>,
-    edit_tab: EditTab,
-    /// The card whose own settings the Cards tab shows, instead of the list.
-    card_page: Option<Section>,
     /// The last read of the machine's load, what it showed, and the
     /// processor's recent past (0..1, oldest first).
     sample: Option<system::Sample>,
@@ -375,9 +372,6 @@ pub struct App {
     ejecting: bool,
     /// Running timers: when each ends, and how long it was.
     timers: Vec<(Instant, Duration)>,
-    /// The editor's clock search, and the time zones it matches.
-    clock_input: String,
-    clock_matches: Vec<String>,
     /// A timer's own length being typed, in minutes.
     timer_input: String,
     /// The connection's name servers: ours, or (None) its own or unknown.
@@ -427,11 +421,6 @@ pub struct App {
     paged: Instant,
     /// The tile last clicked, and when: its icon wobbles for a moment.
     tapped: Option<(Tile, Instant)>,
-    /// The city being typed in the editor, the places matching it, and
-    /// which search is the latest.
-    city_input: String,
-    places: Vec<weather::Place>,
-    city_search: u64,
     /// Newest first.
     notifications: Vec<Notification>,
     /// The last notification key given.
@@ -480,7 +469,6 @@ pub enum Message {
     /// A surface (the panel's tooltip) to make or remove.
     Surface(cosmic::surface::Action<Message>),
     UsageRefresh,
-    UsagePanel(bool),
     SshHosts(Vec<dev::SshHost>),
     SshInput(String),
     /// Connect: to a config host, or a destination typed.
@@ -538,9 +526,6 @@ pub enum Message {
     KeyboardLayout(usize),
     Inhibited(Option<u32>),
     ResetTiles,
-    PanelIcons(PanelIcons),
-    SetIslands(bool),
-    SetSpacing(Spacing),
     ToggleCalendar,
     Camera(Vec<String>),
     TileClick(Tile),
@@ -590,15 +575,12 @@ pub enum Message {
     DragOver(usize),
     DragEnd,
     ShowTile(Tile, bool),
-    SetLayout(Layout),
+    /// The settings window, opened (or brought up), optionally on a card's page.
+    OpenSettings(Option<&'static str>),
+    /// Orbit's settings saved: read again.
+    PrefsChanged,
     CheckWeather,
     Weather(u64, Option<Weather>),
-    City(String),
-    SearchCity(u64),
-    Places(u64, Vec<weather::Place>),
-    PickPlace(weather::Place),
-    WeatherPanel(bool),
-    CitySubmit,
     ToggleWeather,
     Notification(notifications::Event),
     NotificationOpen(u64),
@@ -606,10 +588,6 @@ pub enum Message {
     NotificationsClear,
     NotificationsLoaded(Vec<Notification>),
     ToggleNotifications,
-    MoveSection(usize, bool),
-    ShowSection(Section, bool),
-    SetColumns(u8),
-    EditTab(EditTab),
     System(Option<system::Sample>),
     Tasks(Option<Vec<tasks::Task>>),
     /// By its UID: the list may have been read again meanwhile.
@@ -633,7 +611,6 @@ pub enum Message {
     SetChargeLimit(bool),
     KeyboardLight(f32),
     GameModeHeld(bool),
-    LowBatteryBadge(bool),
     RunCustom(u32),
     CustomOn(Vec<u32>),
     /// The editor's form: open on a tile (or a new one), edited, saved, gone.
@@ -645,30 +622,6 @@ pub enum Message {
     CancelCustom,
     Suggestions(Vec<Suggestion>),
     AddSuggestion(Suggestion),
-    WifiBadge(crate::config::WifiBadge),
-    TileStyle(crate::config::TileStyle),
-    ClockInput(String),
-    AddClock(String),
-    RemoveClock(usize),
-    WeatherHourly(bool),
-    WeatherHours(u8),
-    WeatherDays(u8),
-    WeatherStyle(HourStyle),
-    HourMeasure(Measure),
-    WeatherSun(bool),
-    WeatherBarLabel(BarLabel),
-    LabelEvery(u8),
-    BarTemperatures(bool),
-    DayMeasure(Measure),
-    WeatherPalette(Palette),
-    NowDot(bool),
-    WeatherDecimals(bool),
-    WeatherDetail(Detail, bool),
-    Animate(bool),
-    CardPage(Option<Section>),
-    /// To the next column, or (false) the one before.
-    SectionColumn(Section, bool),
-    ShowClock(bool),
     Spawn(&'static str, &'static [&'static str]),
     None,
 }
@@ -1635,14 +1588,6 @@ impl App {
         Task::none()
     }
 
-    /// The shown part above (or below) the `i`th in its column.
-    fn neighbor(&self, i: usize, up: bool) -> Option<usize> {
-        let sections = &self.prefs.sections;
-        let column = self.prefs.column(*sections.get(i)?);
-        let same = |&j: &usize| self.prefs.column(sections[j]) == column;
-        if up { (0..i).rev().find(same) } else { (i + 1..sections.len()).find(same) }
-    }
-
     /// The columns set, as many as the screen has room for (and a side
     /// panel's margin).
     fn columns(&self) -> usize {
@@ -1904,18 +1849,6 @@ fn switch(label: &'static str, on: bool, message: fn(bool) -> Message) -> Elemen
         .into()
 }
 
-/// The editor's pages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditTab {
-    /// How the popup opens and looks.
-    Appearance,
-    /// What the panel shows.
-    Panel,
-    Tiles,
-    Cards,
-    About,
-}
-
 /// A group of settings: its title, a line saying what it's for, then it.
 fn group<'a>(title: &'static str, description: &'static str, content: Element<'a, Message>) -> Element<'a, Message> {
     widget::Column::new()
@@ -1931,21 +1864,6 @@ fn described<'a>(setting: Element<'a, Message>, description: &'static str) -> El
     widget::Column::new().spacing(2).push(setting).push(text::caption(description)).into()
 }
 
-/// One of a few, by a radio button, with what it means under it.
-fn option<V: Copy + Eq + 'static>(
-    label: &'static str,
-    description: &'static str,
-    value: V,
-    picked: V,
-    message: fn(V) -> Message,
-) -> Element<'static, Message> {
-    widget::Column::new()
-        .spacing(2)
-        .push(widget::radio(label, value, Some(picked), message))
-        .push(container(text::caption(description)).padding([0, 0, 0, 28]))
-        .into()
-}
-
 /// How a section sits in the popup.
 #[derive(Clone, Copy)]
 enum Look {
@@ -1954,7 +1872,7 @@ enum Look {
     Own,
 }
 
-fn section_name(section: Section) -> &'static str {
+pub(crate) fn section_name(section: Section) -> &'static str {
     match section {
         Section::Status => T.section_status,
         Section::Controls => T.section_controls,
@@ -2117,8 +2035,6 @@ impl cosmic::Application for App {
             updates: 0,
             stream_drag: None,
             picking: None,
-            edit_tab: EditTab::Appearance,
-            card_page: None,
             sample: None,
             load: system::Load::default(),
             cpu_history: std::collections::VecDeque::new(),
@@ -2132,8 +2048,6 @@ impl cosmic::Application for App {
             eject_error: None,
             ejecting: false,
             timers: Vec::new(),
-            clock_input: String::new(),
-            clock_matches: Vec::new(),
             timer_input: String::new(),
             dns: None,
             charge_limit: None,
@@ -2162,9 +2076,6 @@ impl cosmic::Application for App {
             month_turned: None,
             paged: Instant::now(),
             tapped: None,
-            city_input: String::new(),
-            places: Vec::new(),
-            city_search: 0,
             notifications: Vec::new(),
             keys: 0,
         };
@@ -2188,14 +2099,12 @@ impl cosmic::Application for App {
         tasks.push(run(async {
             Message::NotificationsLoaded(tokio::task::spawn_blocking(notifications::load).await.unwrap_or_default())
         }));
-        app.city_input = app.prefs.weather_place.as_ref().map(|p| p.name.clone()).unwrap_or_default();
         // ORBIT_PREVIEW=fullscreen,islands,calendar,weather: opens by itself, set
         // so for this run only (nothing is saved), for screenshots.
         if let Some(preview) = preview() {
             // Not where the user lives: a capital's weather.
             if private() {
                 let place = weather::Place { name: "Vienna".into(), region: "Austria".into(), latitude: 48.2085, longitude: 16.3721 };
-                app.city_input = place.name.clone();
                 app.prefs.weather_place = Some(place);
             }
             for option in preview.split(',') {
@@ -2227,30 +2136,11 @@ impl cosmic::Application for App {
                             Message::Page(page)
                         }));
                     }
-                    "appearance" | "panel" | "tiles" | "cards" => {
-                        app.edit_tab = match option {
-                            "panel" => EditTab::Panel,
-                            "tiles" => EditTab::Tiles,
-                            "cards" => EditTab::Cards,
-                            _ => EditTab::Appearance,
-                        };
+                    // The editor, on its tiles.
+                    "tiles" => {
                         tasks.push(run(async {
                             tokio::time::sleep(Duration::from_secs(6)).await;
                             Message::Page(Page::Edit)
-                        }));
-                    }
-                    // "settings:weather": a card's own settings in the editor.
-                    other if other.starts_with("settings:") => {
-                        let name = &other["settings:".len()..];
-                        let Some(section) = Section::ALL.into_iter().find(|s| format!("{s:?}").eq_ignore_ascii_case(name)) else { continue };
-                        app.edit_tab = EditTab::Cards;
-                        tasks.push(run(async move {
-                            tokio::time::sleep(Duration::from_secs(6)).await;
-                            Message::Page(Page::Edit)
-                        }));
-                        tasks.push(run(async move {
-                            tokio::time::sleep(Duration::from_secs(7)).await;
-                            Message::CardPage(Some(section))
                         }));
                     }
                     // A card's name ("docker", "usage"): shown.
@@ -2315,7 +2205,6 @@ impl cosmic::Application for App {
                 self.bt_error = None;
                 self.page = page;
                 self.paged = Instant::now();
-                self.card_page = None;
                 self.show_qr = false;
                 self.confirming = None;
                 // The QR holds the password: only on its page.
@@ -2337,6 +2226,39 @@ impl cosmic::Application for App {
                     self.details = None;
                     return run(async { Message::Details(sys::details().await) });
                 }
+                // Installed launchers, to offer as tiles.
+                if page == Page::Edit && self.suggestions.is_empty() {
+                    return run(async { Message::Suggestions(Suggestion::installed().await) });
+                }
+            }
+            Message::OpenSettings(card) => {
+                crate::settings::open(card);
+                return self.close();
+            }
+            Message::PrefsChanged => {
+                // Saved by the settings window (or by this applet: the same again).
+                let mut fresh = Prefs::load_shared();
+                fresh.custom = std::mem::take(&mut self.prefs.custom);
+                fresh.recent_ssh = std::mem::take(&mut self.prefs.recent_ssh);
+                let wanted = self.weather_wanted();
+                let usage_was = self.usage_wanted();
+                let old = std::mem::replace(&mut self.prefs, fresh);
+                let mut tasks = Vec::new();
+                if old.weather_place != self.prefs.weather_place {
+                    self.weather = None;
+                    tasks.push(self.update(Message::CheckWeather));
+                } else if !wanted && self.weather_wanted() && self.weather.is_none() {
+                    tasks.push(self.update(Message::CheckWeather));
+                }
+                if !usage_was && self.usage_wanted() {
+                    tasks.push(self.read_usage());
+                }
+                // Open: again, in its new shape.
+                if self.popup.is_some() && (old.layout != self.prefs.layout || old.columns() != self.prefs.columns()) {
+                    let close = self.close();
+                    tasks.push(Task::batch([close, self.open()]));
+                }
+                return Task::batch(tasks);
             }
             Message::ShowQr(on) => {
                 self.show_qr = on;
@@ -2435,7 +2357,6 @@ impl cosmic::Application for App {
                 return self.read_usage();
             }
             Message::Surface(action) => return cosmic::task::message(cosmic::Action::Surface(action)),
-            Message::UsagePanel(on) => self.pref(|p| p.usage_panel = on),
             Message::SshHosts(hosts) => self.ssh_hosts = hosts,
             Message::SshInput(input) => self.ssh_input = input,
             Message::Ssh(destination) => {
@@ -2883,54 +2804,6 @@ impl cosmic::Application for App {
                     self.weather = weather;
                 }
             }
-            Message::City(city) => {
-                self.city_input = city;
-                // Searched once typing pauses.
-                self.city_search += 1;
-                let search = self.city_search;
-                return run(async move {
-                    tokio::time::sleep(Duration::from_millis(350)).await;
-                    Message::SearchCity(search)
-                });
-            }
-            Message::SearchCity(search) => {
-                let query = self.city_input.trim().to_string();
-                if search != self.city_search || query.chars().count() < 2 {
-                    if query.is_empty() {
-                        self.places.clear();
-                    }
-                    return Task::none();
-                }
-                let language = i18n::language();
-                return run(async move { Message::Places(search, weather::search(query, language).await) });
-            }
-            Message::Places(search, places) => {
-                if search == self.city_search {
-                    self.places = places;
-                }
-            }
-            Message::PickPlace(place) => {
-                self.city_input = place.name.clone();
-                self.places.clear();
-                self.prefs.weather_place = Some(place);
-                self.prefs.save();
-                self.weather = None;
-                return self.update(Message::CheckWeather);
-            }
-            Message::CitySubmit => {
-                // Enter takes the first match; an empty field, the time zone's city.
-                if self.city_input.trim().is_empty() {
-                    self.places.clear();
-                    self.prefs.weather_place = None;
-                    self.prefs.save();
-                    self.weather = None;
-                    return self.update(Message::CheckWeather);
-                }
-                if let Some(place) = self.places.first().cloned() {
-                    return self.update(Message::PickPlace(place));
-                }
-            }
-            Message::WeatherPanel(on) => self.pref(|p| p.weather_panel = on),
             Message::ToggleWeather => {
                 self.weather_shown = Instant::now();
                 self.toggled = Some(("weather", Instant::now()));
@@ -2994,20 +2867,6 @@ impl cosmic::Application for App {
             Message::ToggleNotifications => {
                 self.toggled = Some(("notifications", Instant::now()));
                 self.pref(|p| p.notifications_open = !p.notifications_open);
-            }
-            Message::MoveSection(i, up) => {
-                if let Some(j) = self.neighbor(i, up) {
-                    self.prefs.sections.swap(i, j);
-                    self.prefs.save();
-                }
-            }
-            Message::CardPage(section) => self.card_page = section,
-            Message::EditTab(tab) => {
-                self.edit_tab = tab;
-                self.card_page = None;
-                if tab == EditTab::Tiles && self.suggestions.is_empty() {
-                    return run(async { Message::Suggestions(Suggestion::installed().await) });
-                }
             }
             Message::System(sample) => {
                 self.sampling = false;
@@ -3188,9 +3047,6 @@ impl cosmic::Application for App {
                 self.prefs.save_custom();
                 self.prefs.save();
             }
-            Message::LowBatteryBadge(on) => self.pref(|p| p.low_battery_badge = on),
-            Message::TileStyle(style) => self.pref(|p| p.tile_style = style),
-            Message::WifiBadge(badge) => self.pref(|p| p.wifi_badge = badge),
             Message::TimerInput(input) => {
                 // Digits only, a day at most.
                 self.timer_input = input.chars().filter(char::is_ascii_digit).take(4).collect();
@@ -3201,73 +3057,6 @@ impl cosmic::Application for App {
                 self.timers.push((Instant::now() + length, length));
             }
             Message::StopTimer(ends) => self.timers.retain(|(e, _)| *e != ends),
-            Message::ClockInput(input) => {
-                let wanted = input.trim().to_lowercase().replace(' ', "_");
-                self.clock_matches = if wanted.len() < 2 {
-                    Vec::new()
-                } else {
-                    jiff::tz::db()
-                        .available()
-                        .map(|name| name.as_str().to_string())
-                        .filter(|name| name.contains('/') && name.to_lowercase().contains(&wanted))
-                        .take(6)
-                        .collect()
-                };
-                self.clock_input = input;
-            }
-            Message::AddClock(zone) => {
-                if !self.prefs.clocks.contains(&zone) {
-                    self.prefs.clocks.push(zone);
-                    self.prefs.save();
-                }
-                self.clock_input.clear();
-                self.clock_matches.clear();
-            }
-            Message::RemoveClock(i) => {
-                if i < self.prefs.clocks.len() {
-                    self.prefs.clocks.remove(i);
-                    self.prefs.save();
-                }
-            }
-            Message::WeatherHourly(on) => self.pref(|p| p.weather_hourly = on),
-            Message::WeatherHours(n) => self.pref(|p| p.weather_hours = n),
-            Message::WeatherDays(n) => self.pref(|p| p.weather_days = n),
-            Message::WeatherStyle(style) => self.pref(|p| p.weather_style = style),
-            Message::HourMeasure(m) => self.pref(|p| p.weather_hour_measure = m),
-            Message::WeatherSun(on) => self.pref(|p| p.weather_sun = on),
-            Message::WeatherBarLabel(label) => self.pref(|p| p.weather_bar_label = label),
-            Message::LabelEvery(n) => self.pref(|p| p.weather_label_every = n),
-            Message::BarTemperatures(on) => self.pref(|p| p.weather_bar_temperatures = on),
-            Message::DayMeasure(m) => self.pref(|p| p.weather_day_measure = m),
-            Message::WeatherPalette(palette) => self.pref(|p| p.weather_palette = palette),
-            Message::NowDot(on) => self.pref(|p| p.weather_now_dot = on),
-            Message::WeatherDecimals(on) => self.pref(|p| p.weather_decimals = on),
-            Message::Animate(on) => self.pref(|p| p.animate = on),
-            Message::WeatherDetail(detail, on) => self.pref(|p| {
-                p.weather_details.retain(|d| *d != detail);
-                if on {
-                    p.weather_details.push(detail);
-                }
-            }),
-            Message::SetColumns(n) => self.pref(|p| p.columns = Some(n)),
-            Message::SectionColumn(section, next) => {
-                let column = self.prefs.column(section);
-                let to = if next { column + 1 } else { column.wrapping_sub(1) };
-                if to < self.prefs.columns() {
-                    self.prefs.placement.retain(|(s, _)| *s != section);
-                    self.prefs.placement.push((section, to as u8));
-                    self.prefs.save();
-                }
-            }
-            // Status holds the editor's button: hidden, there'd be no way back.
-            Message::ShowSection(Section::Status, false) => {}
-            Message::ShowSection(section, on) => {
-                self.prefs.sections.retain(|s| *s != section);
-                if on {
-                    self.prefs.sections.push(section);
-                }
-                self.prefs.save();
-            }
             Message::OpenUrl(url) => {
                 crate::host::spawn("xdg-open", &[url.as_str()]);
                 return self.close();
@@ -3412,9 +3201,6 @@ impl cosmic::Application for App {
                 self.prefs.small.clear();
                 self.prefs.save();
             }
-            Message::PanelIcons(icons) => self.pref(|p| p.panel_icons = icons),
-            Message::SetSpacing(spacing) => self.pref(|p| p.spacing = spacing),
-            Message::SetIslands(on) => self.pref(|p| p.islands = on),
             Message::A11y(desktop::A11y::Ready(tx)) => self.a11y = Some(tx),
             Message::A11y(desktop::A11y::Event(event)) => match event {
                 desktop::AccessibilityEvent::Magnifier(on) => self.magnifier = Some(on),
@@ -3484,14 +3270,6 @@ impl cosmic::Application for App {
                 }
                 self.prefs.save();
             }
-            Message::SetLayout(layout) => {
-                self.prefs.layout = layout;
-                self.prefs.save();
-                // Reopen to take the new shape.
-                let close = self.close();
-                return Task::batch([close, self.open()]).chain(self.update(Message::Page(Page::Edit)));
-            }
-            Message::ShowClock(on) => self.pref(|p| p.clock = on),
             Message::Spawn(program, args) => {
                 crate::host::spawn(program, args);
                 return self.close();
@@ -3506,6 +3284,8 @@ impl cosmic::Application for App {
             sys::changes().map(Message::Changed),
             audio::changes().map(|()| Message::AudioChanged),
             crate::config::changes().map(|()| Message::FlagsChanged),
+            // A preview's settings are its own, never read again.
+            if preview().is_some() { Subscription::none() } else { crate::config::prefs_changes().map(|()| Message::PrefsChanged) },
             // A preview leaves passwords to the Orbit on the panel.
             if preview().is_some() { Subscription::none() } else { agent::subscription().map(Message::Secret) },
             desktop::a11y().map(Message::A11y),
@@ -3783,7 +3563,7 @@ impl cosmic::Application for App {
 }
 
 /// "Session (5 h)", "Weekly", "Weekly · Opus".
-fn window_name(window: &usage::Window) -> String {
+pub(crate) fn window_name(window: &usage::Window) -> String {
     match window {
         usage::Window::Session => T.session_window.to_string(),
         usage::Window::Weekly => T.weekly.to_string(),

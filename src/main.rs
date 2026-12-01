@@ -21,6 +21,7 @@ mod notifications;
 mod pomodoro;
 mod sky;
 mod services;
+mod settings;
 mod style;
 mod swipe;
 mod sys;
@@ -33,6 +34,8 @@ mod workspaces;
 
 pub const APP_ID: &str = "io.github.danielhanzs.CosmicExtAppletOrbit";
 
+pub(crate) static FORCED_TINY_SKIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn main() -> cosmic::iced::Result {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -44,6 +47,19 @@ fn main() -> cosmic::iced::Result {
     if std::env::args().any(|a| a == "--check") {
         check::run();
         return Ok(());
+    }
+    // `--settings [card]`: the settings window, on that card's page.
+    let mut args = std::env::args().skip_while(|a| a != "--settings");
+    if args.next().is_some() {
+        return settings::run(args.next());
+    }
+    // The panel's nested Wayland server gives applets no GPU access, so
+    // wgpu would fall back to llvmpipe. Keep the applet in software while
+    // the standalone settings window uses wgpu directly against the desktop.
+    if std::env::var_os("ICED_BACKEND").is_none() {
+        FORCED_TINY_SKIA.store(true, std::sync::atomic::Ordering::Relaxed);
+        // SAFETY: before any thread is started.
+        unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") };
     }
     cosmic::applet::run::<app::App>(())
 }

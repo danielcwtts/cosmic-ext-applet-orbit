@@ -23,9 +23,11 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = fa
     "applet",
     "dbus-config",
     "multi-window",
+    "single-instance",
     "tokio",
     "wayland",
     "winit",
+    "wgpu",
 ] }
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"

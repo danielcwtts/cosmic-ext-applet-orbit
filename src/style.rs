@@ -79,6 +79,41 @@ pub fn picked() -> theme::Button {
     })
 }
 
+/// One choice of a few side by side (the settings' segments): the accent
+/// when picked, otherwise only a hover, on the track's color.
+pub fn segment(picked: bool) -> theme::Button {
+    custom(move |t, s| {
+        let cosmic = t.cosmic();
+        let mut style = if picked {
+            surface(t, true, s, false)
+        } else {
+            let mut style = button::Style::new();
+            style.background = match s {
+                State::Active => None,
+                State::Hovered => Some(Background::Color(cosmic.text_button.hover.into())),
+                State::Pressed => Some(Background::Color(cosmic.text_button.pressed.into())),
+            };
+            style.text_color = Some(cosmic.button.on.into());
+            style.icon_color = style.text_color;
+            style
+        };
+        style.border_radius = cosmic.corner_radii.radius_xl.into();
+        style
+    })
+}
+
+/// The track the segments sit on.
+pub fn segments() -> theme::Container<'static> {
+    theme::Container::custom(|theme| {
+        let cosmic = theme.cosmic();
+        cosmic::iced::widget::container::Style {
+            background: Some(Background::Color(cosmic.button.base.into())),
+            border: cosmic::iced::Border { radius: cosmic.corner_radii.radius_xl.into(), ..Default::default() },
+            ..Default::default()
+        }
+    })
+}
+
 /// A whole line that lights on hover, edge to edge (the calendar's head).
 pub fn flat() -> theme::Button {
     custom(|t, s| {
@@ -107,6 +142,44 @@ pub fn icon_box(lit: bool) -> theme::Container<'static> {
             background: Some(Background::Color(background)),
             icon_color: Some(on),
             text_color: Some(on),
+            border: cosmic::iced::Border { radius: cosmic.corner_radii.radius_s.into(), ..Default::default() },
+            ..Default::default()
+        }
+    })
+}
+
+/// One of the tile-style picker cards on Appearance: framed with the
+/// accent when selected, subtle divider otherwise.
+pub fn style_card(picked: bool) -> theme::Button {
+    custom(move |t, s| {
+        let cosmic = t.cosmic();
+        let component = &cosmic.button;
+        let base: Color = match s {
+            State::Active => Color::from(component.base).scale_alpha(if picked { 0.9 } else { 0.55 }),
+            State::Hovered => component.hover.into(),
+            State::Pressed => component.pressed.into(),
+        };
+        let mut style = button::Style::new();
+        style.background = Some(Background::Color(base));
+        style.text_color = Some(component.on.into());
+        style.icon_color = Some(component.on.into());
+        style.border_radius = cosmic.corner_radii.radius_m.into();
+        style.border_width = if picked { 2.0 } else { 1.0 };
+        style.border_color = if picked { cosmic.accent_color().into() } else { cosmic.bg_divider().into() };
+        style
+    })
+}
+
+/// Miniature non-interactive tile inside a style picker thumbnail.
+pub fn mini_tile(lit: bool) -> theme::Container<'static> {
+    theme::Container::custom(move |theme| {
+        let cosmic = theme.cosmic();
+        let background: Color = if lit { cosmic.accent_button.base.into() } else { cosmic.button.base.into() };
+        let on = if lit { readable(background) } else { cosmic.button.on.into() };
+        cosmic::iced::widget::container::Style {
+            background: Some(Background::Color(background)),
+            text_color: Some(on),
+            icon_color: Some(on),
             border: cosmic::iced::Border { radius: cosmic.corner_radii.radius_s.into(), ..Default::default() },
             ..Default::default()
         }

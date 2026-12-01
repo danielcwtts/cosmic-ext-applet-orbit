@@ -1390,10 +1390,16 @@ impl App {
                 .align_y(Alignment::Center)
                 .push(icon::icon(icons::meter(60.0, 30.0)).size(18))
                 .push(text::heading(T.section_usage).width(Length::Fill))
+                .push(tip_button("preferences-system-symbolic", T.card_settings, Some(Message::OpenSettings(Some("usage")))))
                 .push(self.refresh_button("usage", self.usage_reading, Message::UsageRefresh)),
         );
         if self.usage.is_empty() && self.usage_at.is_some() {
-            column = column.push(text::caption(T.usage_none));
+            column = column.push(text::caption(T.usage_none)).push(
+                widget::Row::new()
+                    .align_y(Alignment::Center)
+                    .push(widget::space().width(Length::Fill))
+                    .push(button::text(T.card_settings).on_press(Message::OpenSettings(Some("usage")))),
+            );
         }
         for p in &self.usage {
             column = column.push(

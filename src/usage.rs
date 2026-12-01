@@ -10,8 +10,39 @@
 //!   settings keeps a copy for Orbit (see the README):
 //!   `tee ~/.claude/orbit-status.json | <the status line as it was>`.
 
+use std::process::Stdio;
+
 use jiff::Timestamp;
 use serde_json::Value;
+use tokio::io::AsyncWriteExt;
+
+pub const CLAUDE_COMMAND: &str = "umask 077; tee ~/.claude/orbit-status.json >/dev/null";
+
+pub const CLAUDE_SNIPPET: &str = r#""statusLine": {
+  "type": "command",
+  "command": "umask 077; tee ~/.claude/orbit-status.json >/dev/null"
+}"#;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Status {
+    pub claude: ClaudeStatus,
+    pub codex: CodexStatus,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ClaudeStatus {
+    Active(Provider),
+    Configured,
+    NeedsSetup { has_existing_status_line: bool },
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CodexStatus {
+    Active(Provider),
+    Waiting,
+    NotFound,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Window {
@@ -55,6 +86,126 @@ async fn home(script: &str, arg: &str) -> Option<String> {
 pub async fn read() -> Vec<Provider> {
     let (claude, codex) = tokio::join!(claude(), codex());
     claude.into_iter().chain(codex).filter(|p| !p.limits.is_empty()).collect()
+}
+
+/// Inspects Claude Code and Codex state on the host.
+pub async fn probe() -> Status {
+    let (claude, codex) = tokio::join!(probe_claude(), probe_codex());
+    Status { claude, codex }
+}
+
+async fn probe_claude() -> ClaudeStatus {
+    if let Some(p) = claude().await
+        && !p.limits.is_empty()
+    {
+        return ClaudeStatus::Active(p);
+    }
+    let script = r#"if [ -f "$HOME/.claude/settings.json" ]; then printf 'FILE\n'; cat "$HOME/.claude/settings.json"; elif [ -d "$HOME/.claude" ]; then printf 'DIR\n'; fi"#;
+    match home(script, "").await {
+        Some(out) if out.starts_with("FILE\n") => claude_settings_state(&out["FILE\n".len()..]),
+        Some(out) if out.starts_with("DIR") => ClaudeStatus::NeedsSetup { has_existing_status_line: false },
+        _ => ClaudeStatus::NotFound,
+    }
+}
+
+fn claude_settings_state(raw: &str) -> ClaudeStatus {
+    let Ok(val) = serde_json::from_str::<Value>(raw) else {
+        return ClaudeStatus::NeedsSetup { has_existing_status_line: false };
+    };
+    match val["statusLine"]["command"].as_str() {
+        Some(cmd) if cmd.contains("orbit-status.json") => ClaudeStatus::Configured,
+        Some(cmd) if !cmd.trim().is_empty() => ClaudeStatus::NeedsSetup { has_existing_status_line: true },
+        _ => ClaudeStatus::NeedsSetup { has_existing_status_line: false },
+    }
+}
+
+async fn probe_codex() -> CodexStatus {
+    if let Some(p) = codex().await
+        && !p.limits.is_empty()
+    {
+        return CodexStatus::Active(p);
+    }
+    if home(r#"test -d "$HOME/.codex" && echo YES"#, "").await.is_some() {
+        CodexStatus::Waiting
+    } else {
+        CodexStatus::NotFound
+    }
+}
+
+/// Safely adds or wraps Orbit's status line copy command in `~/.claude/settings.json`.
+pub async fn setup_claude() -> Result<(), String> {
+    let existing = home(r#"if [ -f "$HOME/.claude/settings.json" ]; then cat "$HOME/.claude/settings.json"; fi"#, "").await;
+    let patched = patch_claude_settings(existing.as_deref())?;
+    write_claude_settings(&patched).await
+}
+
+fn patch_claude_settings(existing: Option<&str>) -> Result<String, String> {
+    let mut root = match existing.map(str::trim).filter(|s| !s.is_empty()) {
+        None => serde_json::json!({}),
+        Some(s) => serde_json::from_str::<Value>(s)
+            .map_err(|err| format!("~/.claude/settings.json is not valid JSON ({err}); add the snippet manually."))?,
+    };
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| "~/.claude/settings.json is not a JSON object; add the snippet manually.".to_string())?;
+    match obj.get_mut("statusLine") {
+        None | Some(Value::Null) => {
+            obj.insert(
+                "statusLine".into(),
+                serde_json::json!({ "type": "command", "command": CLAUDE_COMMAND }),
+            );
+        }
+        Some(Value::Object(sl)) => {
+            if let Some(kind) = sl.get("type").and_then(Value::as_str)
+                && kind != "command"
+            {
+                return Err(format!("Unsupported statusLine type \"{kind}\" in ~/.claude/settings.json; add the snippet manually."));
+            }
+            let cmd = sl.get("command").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            if !cmd.contains("orbit-status.json") {
+                let next_cmd = if cmd.is_empty() {
+                    CLAUDE_COMMAND.to_string()
+                } else if !cmd.contains([';', '&', '|', '\n']) {
+                    format!("umask 077; tee ~/.claude/orbit-status.json | {cmd}")
+                } else {
+                    format!("umask 077; tee ~/.claude/orbit-status.json | ( {cmd} )")
+                };
+                sl.insert("type".into(), Value::String("command".into()));
+                sl.insert("command".into(), Value::String(next_cmd));
+            }
+        }
+        Some(_) => {
+            return Err("Unexpected statusLine format in ~/.claude/settings.json; add the snippet manually.".to_string());
+        }
+    }
+    let mut out = serde_json::to_string_pretty(&root).map_err(|err| err.to_string())?;
+    out.push('\n');
+    Ok(out)
+}
+
+async fn write_claude_settings(content: &str) -> Result<(), String> {
+    let script = r#"mkdir -p "$HOME/.claude" && tmp=$(mktemp "$HOME/.claude/settings.json.orbit.XXXXXX") && { cat > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$HOME/.claude/settings.json" || { rm -f "$tmp"; exit 1; }; }"#;
+    let mut child = crate::host::command("sh")
+        .args(["-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|err| format!("sh: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(content.as_bytes()).await.map_err(|err| format!("write: {err}"))?;
+        stdin.shutdown().await.map_err(|err| format!("write: {err}"))?;
+    }
+    match tokio::time::timeout(std::time::Duration::from_secs(5), child.wait_with_output()).await {
+        Ok(Ok(out)) if out.status.success() => Ok(()),
+        Ok(Ok(out)) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(if err.is_empty() { "Failed to write ~/.claude/settings.json".into() } else { err })
+        }
+        Ok(Err(err)) => Err(format!("sh: {err}")),
+        Err(_) => Err("Timed out writing ~/.claude/settings.json".into()),
+    }
 }
 
 /// A window as last told; one whose reset has passed since starts over.
@@ -170,5 +321,59 @@ mod tests {
         assert_eq!(limits.iter().map(|l| l.window.clone()).collect::<Vec<_>>(), [Window::Session, Window::Weekly]);
         assert_eq!(limits[0].resets, Some("2099-01-01T00:10:00Z".parse().unwrap()));
         assert!(limits[1].severe && !limits[0].severe);
+    }
+
+    #[test]
+    fn patches_claude_settings() {
+        let fresh: Value = serde_json::from_str(&patch_claude_settings(None).unwrap()).unwrap();
+        assert_eq!(fresh["statusLine"]["type"], "command");
+        assert_eq!(fresh["statusLine"]["command"], CLAUDE_COMMAND);
+
+        let without: Value = serde_json::from_str(&patch_claude_settings(Some(r#"{"theme":"dark"}"#)).unwrap()).unwrap();
+        assert_eq!(without["theme"], "dark");
+        assert_eq!(without["statusLine"]["command"], CLAUDE_COMMAND);
+
+        let simple: Value = serde_json::from_str(
+            &patch_claude_settings(Some(r#"{"statusLine":{"type":"command","command":"my-status","padding":0}}"#)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(simple["statusLine"]["padding"], 0);
+        assert_eq!(simple["statusLine"]["command"], "umask 077; tee ~/.claude/orbit-status.json | my-status");
+
+        let compound: Value = serde_json::from_str(
+            &patch_claude_settings(Some(r#"{"statusLine":{"type":"command","command":"foo && bar"}}"#)).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(compound["statusLine"]["command"], "umask 077; tee ~/.claude/orbit-status.json | ( foo && bar )");
+
+        let already: Value = serde_json::from_str(
+            &patch_claude_settings(Some(r#"{"statusLine":{"type":"command","command":"tee ~/.claude/orbit-status.json | my-status"}}"#))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(already["statusLine"]["command"], "tee ~/.claude/orbit-status.json | my-status");
+
+        assert!(patch_claude_settings(Some("{bad json")).is_err());
+        assert!(patch_claude_settings(Some(r#"{"statusLine":{"type":"script","command":"x"}}"#)).is_err());
+    }
+
+    #[test]
+    fn classifies_claude_settings_state() {
+        assert_eq!(
+            claude_settings_state(r#"{"statusLine":{"type":"command","command":"umask 077; tee ~/.claude/orbit-status.json >/dev/null"}}"#),
+            ClaudeStatus::Configured
+        );
+        assert_eq!(
+            claude_settings_state(r#"{"statusLine":{"type":"command","command":"my-status"}}"#),
+            ClaudeStatus::NeedsSetup { has_existing_status_line: true }
+        );
+        assert_eq!(
+            claude_settings_state(r#"{"theme":"dark"}"#),
+            ClaudeStatus::NeedsSetup { has_existing_status_line: false }
+        );
+        assert_eq!(
+            claude_settings_state("{bad json"),
+            ClaudeStatus::NeedsSetup { has_existing_status_line: false }
+        );
     }
 }
