@@ -24,7 +24,7 @@ use crate::{
     icons,
     desktop,
     style,
-    ddc, dev, displays, docker, keyboard, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
+    ddc, dev, displays, docker, keyboard, phone, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
     i18n::{self, T},
     media::{self, Media},
     notifications::{self, Notification},
@@ -321,6 +321,8 @@ pub struct App {
     /// libvirt's machines (None: no libvirt), and those being acted on.
     vms: Option<Vec<dev::Vm>>,
     vms_busy: Vec<String>,
+    /// KDE Connect's devices in reach (None: not running).
+    phone: Option<Vec<phone::Device>>,
     /// systemd's services: the user's (or the system's), searched, being
     /// acted on, and what last went wrong.
     services_user: bool,
@@ -513,6 +515,15 @@ pub enum Message {
     /// An action about to happen, asked first (by its key); None: not after all.
     Confirm(Option<String>),
     VmDone(String),
+    Phone(Option<Vec<phone::Device>>),
+    PhoneChanged,
+    /// To a device by its id: a plugin's method ("findmyphone", "ring").
+    PhoneSend(String, &'static str, &'static str),
+    /// The clipboard read, to send to the device as text.
+    PhoneClipboard(String),
+    PhoneShareText(String, Option<String>),
+    /// A phone notification, by its object.
+    PhoneDismiss(String),
     Ended(Vec<dev::Port>, bool, Vec<dev::Process>),
     Console(String),
     /// The services of the system (false) or the user.
@@ -1150,6 +1161,9 @@ impl App {
         if self.prefs.sections.contains(&Section::Vms) {
             tasks.push(run(async { Message::Vms(dev::vms().await) }));
         }
+        if self.prefs.sections.contains(&Section::Phone) {
+            tasks.push(run(async { Message::Phone(phone::devices().await) }));
+        }
         if self.prefs.sections.contains(&Section::Services) {
             let user = self.services_user;
             tasks.push(run(async move { Message::Services(user, services::list(user).await) }));
@@ -1431,6 +1445,7 @@ impl App {
             Section::Ssh => (self.ssh_view(), Look::Padded),
             Section::Ports => (self.ports_view(), Look::Padded),
             Section::Vms => (self.vms_view(), Look::Padded),
+            Section::Phone => (self.phone_view(), Look::Padded),
             Section::Notes => (
                 iced::widget::text_editor(&self.note)
                     .placeholder(T.note_placeholder)
@@ -1903,6 +1918,7 @@ pub(crate) fn section_name(section: Section) -> &'static str {
         Section::Ssh => "SSH",
         Section::Ports => T.section_ports,
         Section::Vms => T.section_vms,
+        Section::Phone => T.section_phone,
     }
 }
 
@@ -2013,6 +2029,7 @@ impl cosmic::Application for App {
             confirming: None,
             vms: None,
             vms_busy: Vec::new(),
+            phone: None,
             services_user: false,
             services: None,
             services_query: String::new(),
@@ -2416,6 +2433,23 @@ impl cosmic::Application for App {
             Message::VmDone(name) => {
                 self.vms_busy.retain(|n| *n != name);
                 return run(async { Message::Vms(dev::vms().await) });
+            }
+            Message::Phone(_) if private() => self.phone = Some(phone::preview(T.section_phone)),
+            Message::Phone(devices) => self.phone = devices,
+            Message::PhoneChanged => return run(async { Message::Phone(phone::devices().await) }),
+            Message::PhoneSend(id, plugin, method) => return fire(phone::send(id, plugin, method, None)),
+            Message::PhoneClipboard(id) => {
+                return cosmic::iced::clipboard::read().map(move |text| cosmic::action::app(Message::PhoneShareText(id.clone(), text)));
+            }
+            Message::PhoneShareText(id, Some(text)) if !text.is_empty() && !private() => {
+                return fire(phone::send(id, "share", "shareText", Some(text)));
+            }
+            Message::PhoneShareText(..) => {}
+            Message::PhoneDismiss(path) => {
+                if let Some(devices) = self.phone.as_mut() {
+                    devices.iter_mut().for_each(|d| d.notifications.retain(|n| n.path != path));
+                }
+                return fire(phone::dismiss(path));
             }
             Message::Console(name) => {
                 dev::console(&name);
@@ -3216,6 +3250,10 @@ impl cosmic::Application for App {
             }),
         ];
         subs.push(notifications::subscription().map(Message::Notification));
+        // KDE Connect's news, only while its card is in sight.
+        if self.popup.is_some() && self.prefs.sections.contains(&Section::Phone) && !private() {
+            subs.push(phone::changes().map(|()| Message::PhoneChanged));
+        }
         if self.weather_wanted() {
             subs.push(iced::time::every(Duration::from_secs(30 * 60)).map(|_| Message::CheckWeather));
         }

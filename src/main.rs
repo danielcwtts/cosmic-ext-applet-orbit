@@ -18,6 +18,7 @@ mod icons;
 mod keyboard;
 mod media;
 mod notifications;
+mod phone;
 mod pomodoro;
 mod sky;
 mod services;
