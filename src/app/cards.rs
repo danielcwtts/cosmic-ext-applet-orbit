@@ -90,7 +90,7 @@ impl App {
                 .push(icon::from_name("x-office-calendar-symbolic").size(24))
                 .push(
                     widget::Column::new()
-                        .push(text::title4(i18n::long_date(today)))
+                        .push(self.calendar_title(today))
                         .push(text::caption(summary).wrapping(iced::widget::text::Wrapping::None))
                         .width(Length::Fill),
                 )
@@ -101,8 +101,9 @@ impl App {
         .padding(12)
         .width(Length::Fill)
         .on_press(Message::ToggleCalendar);
+        let head = self.snowing(head.into());
         if shown <= 0.0 {
-            return head.into();
+            return head;
         }
         // A month turned to comes in from its side.
         let (forward, slide) = match self.month_turned {
@@ -304,6 +305,37 @@ impl App {
         })
     }
 
+    /// Today's date, as the calendar's title: with a small star at Christmas.
+    fn calendar_title(&self, today: jiff::civil::Date) -> Element<'static, Message> {
+        let title = text::title4(i18n::long_date(today));
+        if today.month() != 12 || !(24..=26).contains(&today.day()) {
+            return title.into();
+        }
+        widget::Row::new()
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .push(title)
+            .push(iced::widget::canvas(sky::Star).width(Length::Fixed(10.0)).height(Length::Fixed(10.0)))
+            .into()
+    }
+
+    /// December: a few flakes drifting behind the calendar's head while the
+    /// cards move, fading away as they stop.
+    fn snowing<'a>(&self, head: Element<'a, Message>) -> Element<'a, Message> {
+        let Some(t) = self.moving().filter(|_| self.now.month() == 12) else { return head };
+        let fade = ((MOTION.as_secs_f32() - t) / 2.0).min(1.0);
+        if fade <= 0.0 {
+            return head;
+        }
+        container(
+            iced::widget::Stack::new()
+                .push(head)
+                .push_under(iced::widget::canvas(sky::Snow { t, fade }).width(Length::Fill).height(Length::Fill)),
+        )
+        .clip(true)
+        .into()
+    }
+
     /// Seconds the cards have moved for since the popup opened, up to when
     /// they stop (see `MOTION`); none when they don't move.
     pub(super) fn moving(&self) -> Option<f32> {
@@ -453,9 +485,14 @@ impl App {
     /// The weather now moving faintly behind its card, closed or open.
     fn backdrop<'a>(&self, w: &Weather, card: Element<'a, Message>) -> Element<'a, Message> {
         let Some(t) = self.moving() else { return card };
+        // The place's time now: the forecast's, plus since it was asked for.
+        let at = self.weather_read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at);
+        let today = w.days.first();
+        let near = |moment: Option<jiff::civil::DateTime>| moment.map_or(0.0, |m| sky::twilight(at.duration_since(m).as_secs_f32() / 60.0));
+        let (dawn, dusk) = (near(today.and_then(|d| d.sunrise)), near(today.and_then(|d| d.sunset)));
         container(
             iced::widget::Stack::new().push(card).push_under(
-                iced::widget::canvas(sky::Backdrop { condition: w.condition, day: w.day, t }).width(Length::Fill).height(Length::Fill),
+                iced::widget::canvas(sky::Backdrop { condition: w.condition, day: w.day, t, dawn, dusk }).width(Length::Fill).height(Length::Fill),
             ),
         )
         .clip(true)
@@ -734,7 +771,13 @@ impl App {
         }
         let mut list = widget::Column::new().spacing(4).padding([0, 8, 8, 8]);
         if count == 0 {
-            list = list.push(container(text::caption(T.no_notifications)).padding([0, 4, 4, 4]));
+            // A check mark drawing itself in as the popup opens.
+            let done = if self.prefs.animate { sky::ease(self.opened.elapsed().as_secs_f32() - 0.3, 0.6) } else { 1.0 };
+            let check = iced::widget::canvas(sky::Check { done }).width(Length::Fixed(14.0)).height(Length::Fixed(14.0));
+            list = list.push(
+                container(widget::Row::new().spacing(6).align_y(Alignment::Center).push(check).push(text::caption(T.all_caught_up)))
+                    .padding([0, 4, 4, 4]),
+            );
         }
         // One app's several under its name, the newest shown and the rest folded.
         for group in notifications::groups(&self.notifications).into_iter().take(20) {

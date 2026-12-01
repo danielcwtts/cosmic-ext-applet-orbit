@@ -140,7 +140,6 @@ strings!(
     city_auto,
     notifications,
     clear_all,
-    no_notifications,
     columns,
     section_status,
     section_controls,
@@ -395,6 +394,11 @@ strings!(
     charge_alert,
     charged_unplug,
     no_matches,
+    all_caught_up,
+    good_morning,
+    good_afternoon,
+    good_evening,
+    good_night,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
@@ -406,6 +410,16 @@ const WITH_APPS: [&str; 3] = ["recording", "filming", "mute-app"];
 pub fn using(what: &str, apps: &[String]) -> String {
     debug_assert!(WITH_APPS.contains(&what));
     LOADER.get_args(what, std::collections::HashMap::from([("apps", apps.join(", "))]))
+}
+
+/// "Good morning" from 5, afternoon from noon, evening from 6 PM, night from 10.
+pub fn greeting(hour: i8) -> &'static str {
+    match hour {
+        5..=11 => T.good_morning,
+        12..=17 => T.good_afternoon,
+        18..=21 => T.good_evening,
+        _ => T.good_night,
+    }
 }
 
 // ---------------------------------------------------------------- dates
@@ -561,6 +575,15 @@ mod tests {
         assert_eq!(first_weekday_of(&parse("en_US").unwrap()), 6, "Sunday");
         assert_eq!(first_weekday_of(&parse("hu_HU").unwrap()), 0, "Monday");
         assert_eq!(first_weekday_of(&parse("en_GB").unwrap()), 0, "Monday");
+    }
+
+    #[test]
+    fn greetings_by_the_hour() {
+        let bands: Vec<&str> = (0..24).map(greeting).collect();
+        assert!(bands[..5].iter().chain(&bands[22..]).all(|g| *g == T.good_night));
+        assert!(bands[5..12].iter().all(|g| *g == T.good_morning));
+        assert!(bands[12..18].iter().all(|g| *g == T.good_afternoon));
+        assert!(bands[18..22].iter().all(|g| *g == T.good_evening));
     }
 
     /// The ids in a Fluent file.
