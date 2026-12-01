@@ -350,3 +350,5 @@ scenery-hint = Mi mozog a kártyán egy ideig a megnyitás után: az égbolt, a 
 scenery-head = Csak a fejléc
 scenery-card = Az egész kártya
 calendars = Naptárak
+more-places = More places
+add-place = Add a place

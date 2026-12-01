@@ -491,6 +491,13 @@ pub struct App {
     weather_alerted: Vec<weather_alerts::Kind>,
     /// When the forecast last came into view, for its bars to grow in.
     weather_shown: Instant,
+    /// The place on the card: 0 the main one, then `weather_places`'. Back
+    /// to the main one at each opening.
+    weather_index: usize,
+    /// The other places' weather, by `weather::key`, and when it was read.
+    weather_others: HashMap<(i64, i64), (Instant, Weather)>,
+    /// The card last wheeled to another place: once a turn (see MonthWheel).
+    weather_turned: Option<Instant>,
     /// The card last opened or closed, and when: it folds over a moment.
     toggled: Option<(&'static str, Instant)>,
     /// The refresh button last clicked, and when: it turns once.
@@ -721,6 +728,10 @@ pub enum Message {
     CheckWeather,
     Weather(u64, Option<Weather>),
     ToggleWeather,
+    /// The card's place: 0 the main one.
+    WeatherPlace(usize),
+    WeatherWheel(iced::mouse::ScrollDelta),
+    OtherWeather((i64, i64), Option<Weather>),
     Notification(notifications::Event),
     NotificationOpen(u64),
     NotificationDismiss(u64),
@@ -1295,6 +1306,7 @@ impl App {
             self.page = Page::Main;
         }
         self.cheer();
+        self.weather_index = 0;
         // The calendar opens on today, whatever month was left shown.
         let today = self.now.date();
         let mut tasks = vec![untip];
@@ -2635,6 +2647,9 @@ impl cosmic::Application for App {
             weather_asked: 0,
             weather_alerted: Vec::new(),
             weather_shown: Instant::now(),
+            weather_index: 0,
+            weather_others: HashMap::new(),
+            weather_turned: None,
             toggled: None,
             spun: None,
             scanned: None,
@@ -2685,6 +2700,7 @@ impl cosmic::Application for App {
             if private() {
                 let place = weather::Place { name: "Vienna".into(), region: "Austria".into(), latitude: 48.2085, longitude: 16.3721 };
                 app.prefs.weather_place = Some(place);
+                app.prefs.weather_places.clear();
             }
             for option in preview.split(',') {
                 match option {
@@ -3594,6 +3610,42 @@ impl cosmic::Application for App {
                             .map(|(s, b)| notify_with(s, b, vec![("default", String::new())], Followup::Weather));
                         return Task::batch(notes);
                     }
+                }
+            }
+            Message::WeatherPlace(index) => {
+                self.weather_index = index;
+                self.weather_shown = Instant::now();
+                let Some(place) = index.checked_sub(1).and_then(|i| self.prefs.weather_places.get(i)).cloned() else {
+                    return Task::none();
+                };
+                // Read when first shown, then at most each half hour.
+                let key = weather::key(&place);
+                if self.weather_others.get(&key).is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(30 * 60)) {
+                    return Task::none();
+                }
+                let (language, fahrenheit) = (i18n::language(), i18n::fahrenheit());
+                return run(async move { Message::OtherWeather(key, weather::read(Some(place), language, fahrenheit).await) });
+            }
+            Message::OtherWeather(key, weather) => {
+                if let Some(w) = weather {
+                    self.weather_others.insert(key, (Instant::now(), w));
+                }
+            }
+            // A place a turn of the wheel or a swipe, as the calendar's months.
+            Message::WeatherWheel(delta) => {
+                if self.weather_turned.is_some_and(|at| at.elapsed() < Duration::from_millis(250)) {
+                    return Task::none();
+                }
+                let (x, y) = match delta {
+                    iced::mouse::ScrollDelta::Lines { x, y } | iced::mouse::ScrollDelta::Pixels { x, y } => (x, y),
+                };
+                // Down, or a swipe to the left: the next.
+                let v = if x.abs() > y.abs() { x } else { y };
+                let count = self.prefs.weather_places.len() + 1;
+                if v != 0.0 && count > 1 {
+                    self.weather_turned = Some(Instant::now());
+                    let index = if v < 0.0 { self.weather_index + 1 } else { self.weather_index + count - 1 } % count;
+                    return self.update(Message::WeatherPlace(index));
                 }
             }
             Message::ToggleWeather => {

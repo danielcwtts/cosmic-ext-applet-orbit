@@ -350,3 +350,5 @@ scenery-hint = Ireki ondoren txartelean denbora batez mugitzen dena: zerua, hila
 scenery-head = Goiburua soilik
 scenery-card = Txartel osoa
 calendars = Egutegiak
+more-places = More places
+add-place = Add a place

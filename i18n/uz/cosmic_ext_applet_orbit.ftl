@@ -350,3 +350,5 @@ scenery-hint = Ochilgandan keyin bir muddat kartada nima harakatlanadi: osmon, o
 scenery-head = Faqat sarlavha
 scenery-card = Butun karta
 calendars = Taqvimlar
+more-places = More places
+add-place = Add a place

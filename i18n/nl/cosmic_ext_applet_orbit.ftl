@@ -350,3 +350,5 @@ scenery-hint = Wat er na het openen een tijdje op de kaart beweegt: de lucht, de
 scenery-head = Alleen de kop
 scenery-card = Hele kaart
 calendars = Agenda's
+more-places = More places
+add-place = Add a place

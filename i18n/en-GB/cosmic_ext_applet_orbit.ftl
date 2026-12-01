@@ -350,3 +350,5 @@ scenery-hint = What moves on the card for a while after opening: the sky, the mo
 scenery-head = Header only
 scenery-card = Whole card
 calendars = Calendars
+more-places = More places
+add-place = Add a place

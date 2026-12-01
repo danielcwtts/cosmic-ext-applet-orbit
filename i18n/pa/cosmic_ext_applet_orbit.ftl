@@ -350,3 +350,5 @@ scenery-hint = ਖੁੱਲ੍ਹਣ ਤੋਂ ਬਾਅਦ ਕੁਝ ਦੇਰ 
 scenery-head = ਸਿਰਫ਼ ਹੈਡਰ
 scenery-card = ਪੂਰਾ ਕਾਰਡ
 calendars = ਕੈਲੰਡਰ
+more-places = More places
+add-place = Add a place

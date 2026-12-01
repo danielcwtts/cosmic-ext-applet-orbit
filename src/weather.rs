@@ -71,6 +71,11 @@ impl Place {
     }
 }
 
+/// A place's coordinates, to a few meters: its forecast's key.
+pub fn key(place: &Place) -> (i64, i64) {
+    ((place.latitude * 1e4).round() as i64, (place.longitude * 1e4).round() as i64)
+}
+
 #[derive(Debug, Clone)]
 pub struct Day {
     pub date: civil::Date,

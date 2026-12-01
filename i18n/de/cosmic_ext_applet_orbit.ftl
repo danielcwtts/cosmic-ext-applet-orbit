@@ -350,3 +350,5 @@ scenery-hint = Was sich nach dem Öffnen eine Weile auf der Karte bewegt: der Hi
 scenery-head = Nur Kopfzeile
 scenery-card = Ganze Karte
 calendars = Kalender
+more-places = More places
+add-place = Add a place

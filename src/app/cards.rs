@@ -57,8 +57,17 @@ impl App {
                     .align_x(Alignment::Center)
                     .push(number)
                     .push(dot);
+                let cell = widget::container(cell).center_x(Length::Fill);
+                // Full and new moons, faint in the corner.
+                let cell: Element<'_, Message> = match crate::moon::mark(day, self.now.time_zone()) {
+                    Some(full) => iced::widget::Stack::new()
+                        .push(cell)
+                        .push(widget::container(moon_mark(full, selected)).align_right(Length::Fill).padding([0, 5]))
+                        .into(),
+                    None => cell.into(),
+                };
                 row = row.push(
-                    button::custom(widget::container(cell).center_x(Length::Fill))
+                    button::custom(cell)
                         .class(if selected { style::picked() } else { style::flat() })
                         .padding([4, 0])
                         .width(Length::Fill)
@@ -424,8 +433,10 @@ impl App {
     /// A weather icon: drawn and moving (`phase` seconds apart from the
     /// others), or the icon theme's.
     fn weather_icon(&self, condition: weather::Condition, day: bool, size: f32, color: Option<Color>, phase: f32) -> Element<'static, Message> {
-        match self.moving() {
-            Some(t) => iced::widget::canvas(sky::Glyph { condition, day, t: t + phase, color })
+        // A clear night's moon is drawn at tonight's phase, moving or not.
+        let moonlit = !day && matches!(condition, weather::Condition::Clear | weather::Condition::PartlyCloudy);
+        match self.moving().or(moonlit.then_some(0.0)) {
+            Some(t) => iced::widget::canvas(sky::Glyph { condition, day, t: t + phase, color, moon: crate::moon::phase(self.now.timestamp()) as f32 })
                 .width(Length::Fixed(size))
                 .height(Length::Fixed(size))
                 .into(),
@@ -440,19 +451,50 @@ impl App {
     }
 
     pub(super) fn weather_view(&self) -> Element<'_, Message> {
+        let count = self.prefs.weather_places.len() + 1;
+        // Places removed meanwhile: the main one.
+        let index = if self.weather_index < count { self.weather_index } else { 0 };
+        let Some(other) = index.checked_sub(1).map(|i| &self.prefs.weather_places[i]) else {
+            return self.weather_card(self.weather.as_ref(), self.weather_read, None, index, count);
+        };
+        let (w, read) = self.weather_others.get(&weather::key(other)).map_or((None, None), |(at, w)| (Some(w), Some(*at)));
+        self.weather_card(w, read, Some(other), index, count)
+    }
+
+    /// The weather card at one of `count` places; with more than one, a
+    /// carousel: dots below, and the wheel or a swipe over it turns it.
+    fn weather_card<'a>(
+        &'a self,
+        w: Option<&'a Weather>,
+        read: Option<Instant>,
+        other: Option<&'a weather::Place>,
+        index: usize,
+        count: usize,
+    ) -> Element<'a, Message> {
+        let carousel = |card: Element<'a, Message>| -> Element<'a, Message> {
+            if count < 2 {
+                return card;
+            }
+            widget::mouse_area(card).on_scroll(Message::WeatherWheel).into()
+        };
+        let dots = || (count > 1).then(|| container(carousel_dots(count, index, Message::WeatherPlace)).center_x(Length::Fill).padding([0, 0, 8, 0]));
         let shown = self.openness("weather", self.prefs.weather_open);
-        let Some(w) = &self.weather else {
-            // Not yet read, offline, or no place found.
-            return container(
+        let Some(w) = w else {
+            // Not yet read, offline, or no place found. Another place's: its name while it's read.
+            let (said, again) = match other {
+                Some(place) => (place.label(), Message::WeatherPlace(index)),
+                None => (T.weather_unavailable.to_string(), Message::CheckWeather),
+            };
+            let row = container(
                 widget::Row::new()
                     .spacing(12)
                     .align_y(Alignment::Center)
                     .push(icon::from_name("weather-overcast-symbolic").size(24))
-                    .push(text::caption(T.weather_unavailable).width(Length::Fill))
-                    .push(button::icon(icon::from_name("view-refresh-symbolic")).padding(4).on_press(Message::CheckWeather)),
+                    .push(text::caption(said).width(Length::Fill))
+                    .push(button::icon(icon::from_name("view-refresh-symbolic")).padding(4).on_press(again)),
             )
-            .padding(12)
-            .into();
+            .padding(12);
+            return carousel(widget::Column::new().push(row).push_maybe(dots()).into());
         };
         let wind = if w.fahrenheit { "mph" } else { "km/h" };
         let mut line = vec![w.place.clone()];
@@ -492,9 +534,10 @@ impl App {
         .width(Length::Fill)
         .on_press(Message::ToggleWeather);
         let whole = self.prefs.weather_scenery == Scenery::Card;
-        let head: Element<'_, Message> = if whole { head.into() } else { self.backdrop(w, head.into()) };
+        let head: Element<'_, Message> = if whole { head.into() } else { self.backdrop(w, read, head.into()) };
         if shown <= 0.0 {
-            return if whole { self.backdrop(w, head) } else { head };
+            let card = widget::Column::new().push(head).push_maybe(dots()).into();
+            return carousel(if whole { self.backdrop(w, read, card) } else { card });
         }
         // The card's inside: the popup's width, less the one surface's padding and its own.
         let inside = WIDTH - if self.prefs.islands { 0.0 } else { 28.0 } - 24.0;
@@ -508,15 +551,15 @@ impl App {
             column = column.push(container(hours).padding([0, 12, 8, 12])).push(widget::divider::horizontal::light());
         }
         let body = column.push(container(self.day_list(w)).padding([8, 12, 12, 12]));
-        let card = widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).into();
-        if whole { self.backdrop(w, card) } else { card }
+        let card = widget::Column::new().push(head).push(fold(body.into(), shown, 300.0)).push_maybe(dots()).into();
+        carousel(if whole { self.backdrop(w, read, card) } else { card })
     }
 
     /// The weather now moving faintly behind its card, closed or open.
-    fn backdrop<'a>(&self, w: &Weather, card: Element<'a, Message>) -> Element<'a, Message> {
+    fn backdrop<'a>(&self, w: &Weather, read: Option<Instant>, card: Element<'a, Message>) -> Element<'a, Message> {
         let Some(t) = self.moving().filter(|_| self.prefs.weather_scenery != Scenery::Off) else { return card };
         // The place's time now: the forecast's, plus since it was asked for.
-        let at = self.weather_read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at);
+        let at = read.and_then(|r| w.at.checked_add(r.elapsed()).ok()).unwrap_or(w.at);
         let today = w.days.first();
         let near = |moment: Option<jiff::civil::DateTime>| moment.map_or(0.0, |m| sky::twilight(at.duration_since(m).as_secs_f32() / 60.0));
         let (dawn, dusk) = (near(today.and_then(|d| d.sunrise)), near(today.and_then(|d| d.sunset)));
@@ -1868,4 +1911,37 @@ fn small_button(icon_name: &'static str, tip: String, message: Message) -> Eleme
 /// of `height`, about its own.
 fn fold(body: Element<'_, Message>, shown: f32, height: f32) -> Element<'_, Message> {
     if shown >= 1.0 { body } else { container(body).max_height(shown * height).clip(true).into() }
+}
+
+/// A full moon's filled circle or a new moon's ring, 6 px and faint.
+fn moon_mark<'a>(full: bool, on_accent: bool) -> Element<'a, Message> {
+    container(widget::space())
+        .width(6)
+        .height(6)
+        .class(theme::Container::custom(move |theme| {
+            let cosmic = theme.cosmic();
+            let color = Color::from(if on_accent { cosmic.accent_button.on } else { cosmic.on_bg_color() }).scale_alpha(0.45);
+            container::Style {
+                background: full.then(|| color.into()),
+                border: iced::Border { radius: 3.0.into(), width: if full { 0.0 } else { 1.0 }, color },
+                ..Default::default()
+            }
+        }))
+        .into()
+}
+
+/// A carousel's dots, one per item: the current one in the accent, the rest
+/// faint; a click on one goes there.
+pub(super) fn carousel_dots<'a>(count: usize, current: usize, on_pick: impl Fn(usize) -> Message) -> Element<'a, Message> {
+    let mut row = widget::Row::new().spacing(2).align_y(Alignment::Center);
+    for i in 0..count {
+        let on = i == current;
+        let dot = container(widget::space()).width(6).height(6).class(theme::Container::custom(move |theme| {
+            let cosmic = theme.cosmic();
+            let color = if on { Color::from(cosmic.accent_color()) } else { Color::from(cosmic.on_bg_color()).scale_alpha(0.3) };
+            container::Style { background: Some(color.into()), border: iced::Border { radius: 3.0.into(), ..Default::default() }, ..Default::default() }
+        }));
+        row = row.push(button::custom(dot).class(style::flat()).padding(4).on_press(on_pick(i)));
+    }
+    row.into()
 }

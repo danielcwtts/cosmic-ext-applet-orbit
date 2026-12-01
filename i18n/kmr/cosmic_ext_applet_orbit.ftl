@@ -350,3 +350,5 @@ scenery-hint = Piştî vekirinê demekê çi li ser kartê dilive: ezman, wêney
 scenery-head = Tenê serî
 scenery-card = Hemû kart
 calendars = Salname
+more-places = More places
+add-place = Add a place

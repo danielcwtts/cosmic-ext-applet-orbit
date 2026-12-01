@@ -350,3 +350,5 @@ scenery-hint = Šta se neko vreme posle otvaranja pomera na kartici: nebo, slika
 scenery-head = Samo zaglavlje
 scenery-card = Cela kartica
 calendars = Kalendari
+more-places = More places
+add-place = Add a place

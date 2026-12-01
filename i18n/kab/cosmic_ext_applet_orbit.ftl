@@ -350,3 +350,5 @@ scenery-hint = Ayen yettembiwilen ɣef tkarḍa kra n wakud seld alday: igenni, 
 scenery-head = Aqerru kan
 scenery-card = Takarḍa meṛṛa
 calendars = Iwitayen
+more-places = More places
+add-place = Add a place

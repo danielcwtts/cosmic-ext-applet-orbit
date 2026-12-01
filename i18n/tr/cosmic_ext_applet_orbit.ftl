@@ -350,3 +350,5 @@ scenery-hint = Açıldıktan sonra bir süre kartta hareket edenler: gökyüzü,
 scenery-head = Yalnızca başlık
 scenery-card = Tüm kart
 calendars = Takvimler
+more-places = More places
+add-place = Add a place

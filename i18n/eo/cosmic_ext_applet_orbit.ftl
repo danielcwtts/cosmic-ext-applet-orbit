@@ -350,3 +350,5 @@ scenery-hint = Kio moviĝas sur la karto dum iom da tempo post malfermo: la ĉie
 scenery-head = Nur la kapo
 scenery-card = Tuta karto
 calendars = Kalendaroj
+more-places = More places
+add-place = Add a place

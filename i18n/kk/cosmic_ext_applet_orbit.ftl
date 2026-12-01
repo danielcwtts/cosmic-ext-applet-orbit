@@ -350,3 +350,5 @@ scenery-hint = Ашылғаннан кейін біраз уақыт карта�
 scenery-head = Тек тақырып
 scenery-card = Бүкіл карта
 calendars = Күнтізбелер
+more-places = More places
+add-place = Add a place

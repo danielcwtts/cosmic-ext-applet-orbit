@@ -350,3 +350,5 @@ scenery-hint = 打开后一段时间内卡片上动起来的内容：天空、�
 scenery-head = 仅标题栏
 scenery-card = 整张卡片
 calendars = 日历
+more-places = More places
+add-place = Add a place

@@ -350,3 +350,5 @@ scenery-hint = Ang gumagalaw sa card nang ilang sandali pagkabukas: ang langit, 
 scenery-head = Header lang
 scenery-card = Buong card
 calendars = Mga kalendaryo
+more-places = More places
+add-place = Add a place

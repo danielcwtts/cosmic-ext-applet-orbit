@@ -350,3 +350,5 @@ scenery-hint = Hvað hreyfist á spjaldinu um stund eftir opnun: himinninn, mynd
 scenery-head = Aðeins haus
 scenery-card = Allt spjaldið
 calendars = Dagatöl
+more-places = More places
+add-place = Add a place

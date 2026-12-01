@@ -350,3 +350,5 @@ scenery-hint = ᱡᱷᱤᱡᱽ ᱛᱟᱭᱚᱢ ᱛᱤᱥ ᱦᱟᱹᱵᱤᱡ ᱠ�
 scenery-head = ᱦᱮᱰᱟᱨ ᱜᱮ
 scenery-card = ᱥᱟᱱᱟᱢ ᱠᱟᱰ
 calendars = ᱠᱟᱞᱮᱱᱰᱟᱨ ᱠᱚ
+more-places = More places
+add-place = Add a place

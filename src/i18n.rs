@@ -404,6 +404,8 @@ strings!(
     scenery_head,
     scenery_card,
     calendars,
+    more_places,
+    add_place,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

@@ -350,3 +350,5 @@ scenery-hint = Quo move se sur li carte un témpor pos li apertion: li ciel, li 
 scenery-head = Solmen li cap
 scenery-card = Li tot carte
 calendars = Calendares
+more-places = More places
+add-place = Add a place

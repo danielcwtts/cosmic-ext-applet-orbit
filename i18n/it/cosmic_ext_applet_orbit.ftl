@@ -350,3 +350,5 @@ scenery-hint = Cosa si muove sulla scheda per un po' dopo l'apertura: il cielo, 
 scenery-head = Solo l'intestazione
 scenery-card = Tutta la scheda
 calendars = Calendari
+more-places = More places
+add-place = Add a place

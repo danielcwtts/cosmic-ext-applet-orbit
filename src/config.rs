@@ -362,6 +362,8 @@ pub struct Prefs {
     pub sections: Vec<Section>,
     /// The weather's place; none: the time zone's city.
     pub weather_place: Option<crate::weather::Place>,
+    /// More places, at most four, a swipe away on the card.
+    pub weather_places: Vec<crate::weather::Place>,
     /// The weather now on the panel.
     pub weather_panel: bool,
     /// The AI assistants' usage meter on the panel, when signed in to one.
@@ -447,6 +449,7 @@ impl Default for Prefs {
                 .filter(|s| !matches!(s, Section::Audio | Section::System | Section::Tasks | Section::Clocks | Section::Notes | Section::Docker | Section::Services | Section::Usage | Section::Ssh | Section::Ports | Section::Vms | Section::Phone))
                 .collect(),
             weather_place: None,
+            weather_places: Vec::new(),
             weather_panel: false,
             usage_panel: true,
             weather_open: false,

@@ -350,3 +350,5 @@ scenery-hint = Çò que se bolega sus la carta un momenton aprèp la dobertura :
 scenery-head = Sonque l'entèsta
 scenery-card = Tota la carta
 calendars = Calendièrs
+more-places = More places
+add-place = Add a place

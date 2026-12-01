@@ -350,3 +350,5 @@ scenery-hint = 打開之後一陣間喺卡片上郁嘅嘢：天空、每月嘅�
 scenery-head = 淨係標題
 scenery-card = 成張卡片
 calendars = 日曆
+more-places = More places
+add-place = Add a place

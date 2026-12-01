@@ -350,3 +350,5 @@ scenery-hint = Что движется на карточке некоторое 
 scenery-head = Только заголовок
 scenery-card = Вся карточка
 calendars = Календари
+more-places = More places
+add-place = Add a place

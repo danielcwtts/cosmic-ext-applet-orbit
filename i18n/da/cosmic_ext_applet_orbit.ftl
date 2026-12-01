@@ -350,3 +350,5 @@ scenery-hint = Hvad der bevæger sig på kortet et stykke tid efter åbning: him
 scenery-head = Kun overskriften
 scenery-card = Hele kortet
 calendars = Kalendere
+more-places = More places
+add-place = Add a place

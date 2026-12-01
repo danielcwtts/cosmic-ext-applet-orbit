@@ -350,3 +350,5 @@ scenery-hint = Какво се движи по картата известно �
 scenery-head = Само заглавието
 scenery-card = Цялата карта
 calendars = Календари
+more-places = More places
+add-place = Add a place

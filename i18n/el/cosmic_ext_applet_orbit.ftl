@@ -350,3 +350,5 @@ scenery-hint = Τι κινείται στην κάρτα για λίγο μετ�
 scenery-head = Μόνο η κεφαλίδα
 scenery-card = Ολόκληρη η κάρτα
 calendars = Ημερολόγια
+more-places = More places
+add-place = Add a place

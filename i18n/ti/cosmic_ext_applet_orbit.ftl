@@ -350,3 +350,5 @@ scenery-hint = ድሕሪ ምኽፋት ንቕሩብ እዋን ኣብ ካርድ �
 scenery-head = ርእሲ ጥራይ
 scenery-card = ምሉእ ካርድ
 calendars = ዓውደ ኣዋርሕ
+more-places = More places
+add-place = Add a place

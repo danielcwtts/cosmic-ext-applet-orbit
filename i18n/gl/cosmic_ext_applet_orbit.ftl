@@ -350,3 +350,5 @@ scenery-hint = O que se move na tarxeta un anaco despois de abrila: o ceo, a ima
 scenery-head = Só a cabeceira
 scenery-card = Toda a tarxeta
 calendars = Calendarios
+more-places = More places
+add-place = Add a place

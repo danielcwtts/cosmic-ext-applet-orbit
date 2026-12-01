@@ -350,3 +350,5 @@ scenery-hint = Què es mou a la targeta una estona després d'obrir-la: el cel, 
 scenery-head = Només la capçalera
 scenery-card = Tota la targeta
 calendars = Calendaris
+more-places = More places
+add-place = Add a place

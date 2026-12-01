@@ -350,3 +350,5 @@ scenery-hint = Ce se mișcă pe card o vreme după deschidere: cerul, imaginea l
 scenery-head = Doar antetul
 scenery-card = Tot cardul
 calendars = Calendare
+more-places = More places
+add-place = Add a place

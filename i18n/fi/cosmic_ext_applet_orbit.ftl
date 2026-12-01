@@ -350,3 +350,5 @@ scenery-hint = Mikä liikkuu kortilla hetken avaamisen jälkeen: taivas, kuukaud
 scenery-head = Vain otsake
 scenery-card = Koko kortti
 calendars = Kalenterit
+more-places = More places
+add-place = Add a place

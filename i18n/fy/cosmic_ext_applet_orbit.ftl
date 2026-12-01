@@ -350,3 +350,5 @@ scenery-hint = Wat in skoftsje nei it iepenjen op de kaart beweecht: de loft, de
 scenery-head = Allinnich de kop
 scenery-card = Hiele kaart
 calendars = Aginda's
+more-places = More places
+add-place = Add a place

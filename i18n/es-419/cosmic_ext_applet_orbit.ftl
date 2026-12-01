@@ -350,3 +350,5 @@ scenery-hint = Lo que se mueve en la tarjeta un rato después de abrirla: el cie
 scenery-head = Solo el encabezado
 scenery-card = Toda la tarjeta
 calendars = Calendarios
+more-places = More places
+add-place = Add a place

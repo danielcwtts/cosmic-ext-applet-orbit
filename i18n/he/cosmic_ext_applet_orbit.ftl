@@ -350,3 +350,5 @@ scenery-hint = מה זז בכרטיס לזמן מה אחרי הפתיחה: הש�
 scenery-head = הכותרת בלבד
 scenery-card = הכרטיס כולו
 calendars = לוחות שנה
+more-places = More places
+add-place = Add a place

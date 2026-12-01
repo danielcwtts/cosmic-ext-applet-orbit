@@ -350,3 +350,5 @@ scenery-hint = Yang bergerak di kartu sesaat setelah dibuka: langit, gambar bula
 scenery-head = Hanya header
 scenery-card = Seluruh kartu
 calendars = Kalender
+more-places = More places
+add-place = Add a place

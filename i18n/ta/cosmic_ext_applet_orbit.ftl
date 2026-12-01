@@ -350,3 +350,5 @@ scenery-hint = திறந்த பின் சிறிது நேரம�
 scenery-head = தலைப்பு மட்டும்
 scenery-card = முழு அட்டை
 calendars = நாட்காட்டிகள்
+more-places = More places
+add-place = Add a place

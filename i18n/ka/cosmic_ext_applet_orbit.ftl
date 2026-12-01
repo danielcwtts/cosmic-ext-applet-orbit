@@ -350,3 +350,5 @@ scenery-hint = რა მოძრაობს ბარათზე გახ�
 scenery-head = მხოლოდ სათაური
 scenery-card = მთელი ბარათი
 calendars = კალენდრები
+more-places = More places
+add-place = Add a place

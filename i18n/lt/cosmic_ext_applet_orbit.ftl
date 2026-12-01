@@ -350,3 +350,5 @@ scenery-hint = Kas kurį laiką po atidarymo juda kortelėje: dangus, mėnesio p
 scenery-head = Tik antraštė
 scenery-card = Visa kortelė
 calendars = Kalendoriai
+more-places = More places
+add-place = Add a place

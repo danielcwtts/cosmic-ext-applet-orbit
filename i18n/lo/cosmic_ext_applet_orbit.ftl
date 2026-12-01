@@ -350,3 +350,5 @@ scenery-hint = ສິ່ງທີ່ເຄື່ອນໄຫວເທິງບ�
 scenery-head = ສະເພາະສ່ວນຫົວ
 scenery-card = ທັງບັດ
 calendars = ປະຕິທິນ
+more-places = More places
+add-place = Add a place

@@ -26,6 +26,8 @@ use crate::{
 const HOME: &str = "https://github.com/danielhanzs/cosmic-ext-applet-orbit";
 /// Orbit's website (GitHub Pages, from site/).
 const SITE: &str = "https://orbit.dhanzs.dev/";
+/// The weather's places besides the main one, at most.
+const MORE_PLACES: usize = 4;
 
 /// Runs the window; or, with one open already, brings that one up (on the
 /// card's page, if one is named).
@@ -101,10 +103,14 @@ pub enum Message {
     /// A page under the one chosen at the side; none: back to it.
     Sub(Option<Sub>),
     City(String),
-    SearchCity(u64),
-    Places(u64, Vec<weather::Place>),
+    /// Which field's search (the more places' or the city's), and which search.
+    SearchCity(bool, u64),
+    Places(bool, u64, Vec<weather::Place>),
     PickPlace(weather::Place),
     CitySubmit,
+    MoreCity(String),
+    AddPlace(weather::Place),
+    MoreSubmit,
     ClockInput(String),
     AddClock(String),
     OpenUrl(String),
@@ -191,6 +197,9 @@ pub struct Settings {
     /// The latest search: older ones' answers are dropped.
     city_search: u64,
     places: Vec<weather::Place>,
+    /// The more places' field, and what its search found.
+    more_input: String,
+    more_places: Vec<weather::Place>,
     clock_input: String,
     clock_matches: Vec<String>,
     usage_status: Option<usage::Status>,
@@ -1288,6 +1297,15 @@ impl Settings {
         section.into()
     }
 
+    /// Searched once typing pauses; `more`: the more places' field.
+    fn search_soon(&mut self, more: bool) -> app::Task<Message> {
+        self.city_search += 1;
+        let search = self.city_search;
+        Task::perform(tokio::time::sleep(std::time::Duration::from_millis(350)), move |()| {
+            cosmic::Action::App(Message::SearchCity(more, search))
+        })
+    }
+
     /// The weather card's: where, what its line says, the hours and the days.
     fn weather(&self) -> Vec<Element<'_, Message>> {
         let p = &self.prefs;
@@ -1301,6 +1319,27 @@ impl Settings {
                 widget::list::button(text::body(found.label()))
                     .on_press(Message::PickPlace(found.clone())),
             );
+        }
+        let mut more = settings::section().title(T.more_places);
+        for (i, other) in p.weather_places.iter().enumerate() {
+            more = more.add(settings::item(
+                other.label(),
+                button::icon(icon::from_name("list-remove-symbolic")).on_press(set(move |p| {
+                    if i < p.weather_places.len() {
+                        p.weather_places.remove(i);
+                    }
+                })),
+            ));
+        }
+        if p.weather_places.len() < MORE_PLACES {
+            more = more.add(
+                widget::text_input(T.add_place, self.more_input.as_str())
+                    .on_input(Message::MoreCity)
+                    .on_submit(|_| Message::MoreSubmit),
+            );
+            for found in &self.more_places {
+                more = more.add(widget::list::button(text::body(found.label())).on_press(Message::AddPlace(found.clone())));
+            }
         }
         let mut details = settings::section().title(T.weather_details);
         for detail in Detail::ALL {
@@ -1384,7 +1423,7 @@ impl Settings {
             .add(settings::item(T.decimals, switch(p.weather_decimals, |p, on| p.weather_decimals = on)))
             .add(settings::item(T.show_on_panel, switch(p.weather_panel, |p, on| p.weather_panel = on)))
             .add(settings::item(T.weather_alerts, switch(p.weather_alerts, |p, on| p.weather_alerts = on)));
-        vec![place.into(), details.into(), hours.into(), days.into(), look.into()]
+        vec![place.into(), more.into(), details.into(), hours.into(), days.into(), look.into()]
     }
 
     /// The clocks card's: other places' time zones.
@@ -1596,6 +1635,8 @@ impl Application for Settings {
             drag_over: None,
             city_search: 0,
             places: Vec::new(),
+            more_input: String::new(),
+            more_places: Vec::new(),
             clock_input: String::new(),
             clock_matches: Vec::new(),
             usage_status: None,
@@ -1869,27 +1910,41 @@ impl Application for Settings {
             }
             Message::City(city) => {
                 self.city_input = city;
-                // Searched once typing pauses.
-                self.city_search += 1;
-                let search = self.city_search;
-                return Task::perform(tokio::time::sleep(std::time::Duration::from_millis(350)), move |()| {
-                    cosmic::Action::App(Message::SearchCity(search))
-                });
+                return self.search_soon(false);
             }
-            Message::SearchCity(search) => {
-                let query = self.city_input.trim().to_string();
+            Message::MoreCity(city) => {
+                self.more_input = city;
+                return self.search_soon(true);
+            }
+            Message::SearchCity(more, search) => {
+                let query = if more { &self.more_input } else { &self.city_input }.trim().to_string();
                 if search != self.city_search || query.chars().count() < 2 {
                     if query.is_empty() {
-                        self.places.clear();
+                        if more { &mut self.more_places } else { &mut self.places }.clear();
                     }
                     return Task::none();
                 }
                 let language = i18n::language();
-                return Task::perform(weather::search(query, language), move |places| cosmic::Action::App(Message::Places(search, places)));
+                return Task::perform(weather::search(query, language), move |places| cosmic::Action::App(Message::Places(more, search, places)));
             }
-            Message::Places(search, places) => {
+            Message::Places(more, search, places) => {
                 if search == self.city_search {
-                    self.places = places;
+                    *if more { &mut self.more_places } else { &mut self.places } = places;
+                }
+            }
+            Message::AddPlace(place) => {
+                self.more_input.clear();
+                self.city_search += 1;
+                self.more_places.clear();
+                self.change(|p| {
+                    if p.weather_places.len() < MORE_PLACES && !p.weather_places.contains(&place) {
+                        p.weather_places.push(place);
+                    }
+                });
+            }
+            Message::MoreSubmit => {
+                if let Some(place) = self.more_places.first().cloned() {
+                    return self.update(Message::AddPlace(place));
                 }
             }
             Message::PickPlace(place) => {

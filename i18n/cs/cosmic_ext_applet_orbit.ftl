@@ -350,3 +350,5 @@ scenery-hint = Co se po otevření chvíli hýbe na kartě: obloha, obrázek mě
 scenery-head = Jen záhlaví
 scenery-card = Celá karta
 calendars = Kalendáře
+more-places = More places
+add-place = Add a place

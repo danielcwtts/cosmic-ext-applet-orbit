@@ -350,3 +350,5 @@ scenery-hint = 開いた後しばらくカードで動くもの：空、月ご�
 scenery-head = ヘッダーのみ
 scenery-card = カード全体
 calendars = カレンダー
+more-places = More places
+add-place = Add a place

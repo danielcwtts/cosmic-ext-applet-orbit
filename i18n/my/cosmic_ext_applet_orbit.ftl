@@ -350,3 +350,5 @@ scenery-hint = ဖွင့်ပြီးနောက် ခဏကြာ ကတ
 scenery-head = ခေါင်းစီးသာ
 scenery-card = ကတ်တစ်ခုလုံး
 calendars = ပြက္ခဒိန်များ
+more-places = More places
+add-place = Add a place

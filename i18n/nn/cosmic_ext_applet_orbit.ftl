@@ -350,3 +350,5 @@ scenery-hint = Kva som rører seg på kortet ei stund etter opning: himmelen, bi
 scenery-head = Berre toppen
 scenery-card = Heile kortet
 calendars = Kalendrar
+more-places = More places
+add-place = Add a place

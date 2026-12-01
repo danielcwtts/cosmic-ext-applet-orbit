@@ -350,3 +350,5 @@ scenery-hint = ما يتحرك على البطاقة لبعض الوقت بعد 
 scenery-head = الترويسة فقط
 scenery-card = البطاقة كاملة
 calendars = التقويمات
+more-places = More places
+add-place = Add a place

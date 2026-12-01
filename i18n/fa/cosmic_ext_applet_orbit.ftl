@@ -350,3 +350,5 @@ scenery-hint = آنچه پس از باز شدن تا مدتی روی کارت ح
 scenery-head = فقط سرصفحه
 scenery-card = کل کارت
 calendars = تقویم‌ها
+more-places = More places
+add-place = Add a place
