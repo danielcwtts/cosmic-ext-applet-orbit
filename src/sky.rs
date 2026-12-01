@@ -389,6 +389,8 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Curve {
 pub struct Level {
     pub level: f32,
     pub muted: bool,
+    /// Its size, around the middle: 1 as drawn (see `flourish::bump`).
+    pub bump: f32,
 }
 
 impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Level {
@@ -398,6 +400,9 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Level {
         let fg: Color = theme.cosmic().on_bg_color().into();
         let mut frame = Frame::new(renderer, bounds.size());
         frame.scale(bounds.width.min(bounds.height) / 16.0);
+        frame.translate(cosmic::iced::Vector::new(8.0, 8.0));
+        frame.scale(self.bump);
+        frame.translate(cosmic::iced::Vector::new(-8.0, -8.0));
         let level = self.level.clamp(0.0, 1.0);
         let body = Path::new(|b| {
             b.move_to(Point::new(1.5, 6.0));

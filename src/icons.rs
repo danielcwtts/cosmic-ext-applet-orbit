@@ -53,6 +53,11 @@ pub fn battery(percent: f64, charging: bool, limited: bool) -> icon::Handle {
     icon::from_name(format!("cosmic-applet-battery-level-{level}-{limited}{charging}symbolic")).symbolic(true).handle()
 }
 
+/// A lightning bolt: the battery just plugged in.
+pub fn bolt() -> icon::Handle {
+    svg(r#"<path d="M9.6 1 3.8 9h3.6l-1 6 5.8-8H8.6z"/>"#)
+}
+
 pub fn dark_style() -> icon::Handle {
     svg(r#"<path d="M6.2 1.3a6.8 6.8 0 1 0 8.5 8.5A5.6 5.6 0 0 1 6.2 1.3z"/>"#)
 }

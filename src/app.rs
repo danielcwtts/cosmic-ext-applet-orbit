@@ -25,7 +25,7 @@ use crate::{
     icons,
     desktop,
     style,
-    ddc, dev, displays, docker, keyboard, phone, script, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
+    ddc, dev, displays, docker, flourish, keyboard, phone, script, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
     i18n::{self, T},
     media::{self, Media},
     notifications::{self, Notification},
@@ -402,6 +402,12 @@ pub struct App {
     scene_watch: crate::autoscene::Watch,
     /// A slider being dragged: refreshes don't move it meanwhile.
     adjusting: Option<Instant>,
+    /// When the battery was last plugged in: its panel icon flashes.
+    plugged: Option<Instant>,
+    /// What was copied last, and when: its button shows a check mark.
+    copied: Option<(String, Instant)>,
+    /// When the volume last came to 100%: the speaker bumps.
+    full: Option<Instant>,
     /// A touchpad's scrolling, short of a whole notch.
     wheel: f32,
     password: Option<(agent::Request, String)>,
@@ -1530,7 +1536,10 @@ impl App {
                 .align_y(Alignment::Center)
                 .push(match name {
                     // Drawn to the level: more waves the louder.
-                    name if name.starts_with("audio-volume") && self.prefs.animate => drawn(sky::Level { level, muted: self.audio.muted }, mute),
+                    name if name.starts_with("audio-volume") && self.prefs.animate => {
+                        let bump = self.full.map_or(1.0, |at| flourish::bump(at.elapsed()));
+                        drawn(sky::Level { level, muted: self.audio.muted, bump }, mute)
+                    }
                     name => button::icon(icon::from_name(name)).padding(6).on_press_maybe(mute).into(),
                 })
                 .push(slider)
@@ -2510,6 +2519,9 @@ impl cosmic::Application for App {
             pending: HashSet::new(),
             dirty: HashSet::new(),
             adjusting: None,
+            plugged: None,
+            copied: None,
+            full: None,
             wheel: 0.0,
             waiting: [None; 4],
             writing: [false; 4],
@@ -3161,7 +3173,15 @@ impl cosmic::Application for App {
                 return self.ddc_write(display);
             }
             Message::Details(details) => self.details = details,
-            Message::Copy(text) => return cosmic::iced::clipboard::write(text),
+            Message::Copy(text) => {
+                self.copied = Some((text.clone(), Instant::now()));
+                // One frame later, to turn the check mark back.
+                let back = run(async {
+                    tokio::time::sleep(flourish::COPIED).await;
+                    Message::Frame
+                });
+                return Task::batch([cosmic::iced::clipboard::write(text), back]);
+            }
             Message::OutputGone => {
                 self.ddc_outputs.clear();
                 self.ddc_due = Some(Instant::now() + Duration::from_secs(3));
@@ -3346,6 +3366,10 @@ impl cosmic::Application for App {
                 };
             }
             Message::Battery(battery, peripherals) => {
+                let was = self.battery.as_ref().map(|b| b.charging);
+                if self.prefs.animate && was == Some(false) && battery.as_ref().is_some_and(|b| b.charging) {
+                    self.plugged = Some(Instant::now());
+                }
                 self.battery = battery;
                 self.peripherals = peripherals;
                 let at = self.charged_at();
@@ -3424,6 +3448,9 @@ impl cosmic::Application for App {
                 return self.click(tile);
             }
             Message::Volume(level) => {
+                if self.prefs.animate && flourish::reached_full(self.audio.volume, level) {
+                    self.full = Some(Instant::now());
+                }
                 self.audio.volume = level;
                 self.adjusting = Some(Instant::now());
                 return self.write(Slider::Volume, Some(level));
@@ -4103,7 +4130,9 @@ impl cosmic::Application for App {
         }
         // The bell on the panel ringing at a new notification; a page sliding in.
         if self.prefs.animate
-            && (self.notified.is_some_and(|(_, at)| at.elapsed() < INTRO) || (self.popup.is_some() && self.paged.elapsed() < INTRO))
+            && (self.notified.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.plugged.is_some_and(|at| at.elapsed() < flourish::ZAP)
+                || (self.popup.is_some() && self.paged.elapsed() < INTRO))
         {
             subs.push(iced::time::every(FAST).map(|_| Message::Frame));
         }
@@ -4122,6 +4151,7 @@ impl cosmic::Application for App {
                 || self.tapped.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.spun.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.month_turned.is_some_and(|(_, at)| at.elapsed() < INTRO)
+                || self.full.is_some_and(|at| at.elapsed() < flourish::BUMP)
                 || (self.usage_reading && self.prefs.sections.contains(&Section::Usage))
             {
                 subs.push(iced::time::every(FAST).map(|_| Message::Frame));
@@ -4219,10 +4249,20 @@ impl cosmic::Application for App {
             icons.push(tip(status_icon(view.icon, size, shade), text));
         }
         if let Some(b) = &self.battery {
-            let handle = icons::battery(b.percent, b.charging, self.charge_limited());
+            // Just plugged in: the fill sweeps up to where it is, a bolt flashing over it.
+            let zap = self.plugged.and_then(|at| flourish::zap(at.elapsed()));
+            let fill = zap.map_or(b.percent, |(sweep, _)| b.percent * f64::from(sweep));
+            let handle = icons::battery(fill, b.charging, self.charge_limited());
             let low = self.prefs.low_battery_badge && !b.charging && b.percent <= 20.0;
             let left = b.left.map_or(String::new(), |d| format!(" ({})", hours_minutes(d)));
-            icons.push(tip(status_icon(handle, size, if low { Shade::Alert } else { Shade::Plain }), format!("{:.0}%{left}", b.percent)));
+            let mut shown = status_icon(handle, size, if low { Shade::Alert } else { Shade::Plain });
+            if let Some((_, flash)) = zap {
+                let bolt = icon::icon(icons::bolt()).size(size).opacity(flash).class(theme::Svg::Custom(std::rc::Rc::new(|theme| {
+                    iced::widget::svg::Style { color: Some(theme.cosmic().accent_color().into()) }
+                })));
+                shown = iced::widget::stack![shown, bolt].into();
+            }
+            icons.push(tip(shown, format!("{:.0}%{left}", b.percent)));
         }
         // Each assistant's meter (its session and week) and the session's
         // share; every window and when it starts over, on hover.

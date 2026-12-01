@@ -277,7 +277,7 @@ impl App {
                                 .align_y(Alignment::Center)
                                 .push(widget::Column::new().push(text::caption(label)).push(text::body(value.clone())).width(Length::Fill))
                                 .push(widget::tooltip(
-                                    button::icon(icon::from_name("edit-copy-symbolic")).padding(6).on_press(Message::Copy(value)),
+                                    button::icon(icon::from_name(flourish::copy_icon(self.copied.as_ref(), &value))).padding(6).on_press(Message::Copy(value)),
                                     text::caption(T.copy),
                                     widget::tooltip::Position::Left,
                                 )),

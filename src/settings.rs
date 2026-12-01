@@ -15,6 +15,7 @@ use cosmic::{
 
 use crate::{
     app::{Suggestion, Tile, section_name},
+    flourish,
     config::{Custom, SCENE_ICONS, Scene, ScriptCard, Trigger},
     config::{BarLabel, Detail, HourStyle, Layout, Measure, Palette, PanelIcons, Prefs, Section, Spacing, TileStyle, WifiBadge},
     i18n::{self, T},
@@ -155,6 +156,10 @@ pub enum Message {
     SaveScript,
     DeleteScript,
     CancelScript,
+    /// Orbit's icon on the About page clicked.
+    Moon,
+    /// Drawn again: the moon moved, a check mark went back.
+    Frame,
 }
 
 /// One of the custom tile form's fields.
@@ -206,6 +211,11 @@ pub struct Settings {
     /// (id 0: a new one).
     scripts: Vec<ScriptCard>,
     script_form: Option<ScriptCard>,
+    /// What was copied last, and when: its button shows a check mark.
+    copied: Option<(String, std::time::Instant)>,
+    /// Clicks on the About page's icon; when its moon set off round it.
+    taps: flourish::Taps,
+    orbiting: Option<std::time::Instant>,
 }
 
 impl Settings {
@@ -537,7 +547,7 @@ impl Settings {
                     .description(T.shortcut_hint)
                     .control(button::standard(T.open_shortcuts).on_press(Message::OpenShortcuts)),
             )
-            .add(copyable(command))
+            .add(copyable(command, self.copied.as_ref()))
             .into()
     }
 
@@ -1465,7 +1475,7 @@ impl Settings {
                 .control(claude_controls),
         );
         if needs_setup {
-            sources = sources.add(copyable(usage::CLAUDE_SNIPPET.to_string()));
+            sources = sources.add(copyable(usage::CLAUDE_SNIPPET.to_string(), self.copied.as_ref()));
         }
         if let Some(err) = &self.claude_setup_error {
             let msg = err.clone();
@@ -1516,7 +1526,11 @@ impl Settings {
                 .spacing(4)
                 .align_x(Alignment::Center)
                 .width(Length::Fill)
-                .push(icon::from_name(crate::APP_ID).size(96))
+                // Clicked five times quickly: its moon goes round.
+                .push(widget::mouse_area(match self.orbiting.and_then(|at| flourish::orbit(at.elapsed())) {
+                    Some(svg) => icon::icon(icon::from_svg_bytes(svg.into_bytes())).size(96),
+                    None => icon::from_name(crate::APP_ID).size(96).icon(),
+                }).on_press(Message::Moon))
                 .push(text::title3("Orbit"))
                 .push(text::caption(format!("{} {}", T.version, env!("CARGO_PKG_VERSION"))))
                 .push(text::body(T.about_text).align_x(iced::alignment::Horizontal::Center))
@@ -1582,6 +1596,9 @@ impl Application for Settings {
             custom_form: None,
             scripts: crate::config::load_scripts(),
             script_form: None,
+            copied: None,
+            taps: flourish::Taps::default(),
+            orbiting: None,
             suggestions: Vec::new(),
             kdeconnect: false,
             scene_form: None,
@@ -1932,7 +1949,18 @@ impl Application for Settings {
                     Err(err) => self.claude_setup_error = Some(err),
                 }
             }
-            Message::Copy(text) => return iced::clipboard::write(text),
+            Message::Copy(text) => {
+                self.copied = Some((text.clone(), std::time::Instant::now()));
+                let back = Task::perform(tokio::time::sleep(flourish::COPIED), |()| cosmic::Action::App(Message::Frame));
+                return Task::batch([iced::clipboard::write(text), back]);
+            }
+            Message::Moon => {
+                let now = std::time::Instant::now();
+                if self.taps.tap(now) && self.prefs.animate {
+                    self.orbiting = Some(now);
+                }
+            }
+            Message::Frame => {}
             Message::OpenShortcuts => crate::host::spawn("cosmic-settings", &["keyboard"]),
         }
         // The last card added (here or from the popup): nothing left to
@@ -1947,7 +1975,10 @@ impl Application for Settings {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let changes = crate::config::prefs_changes().map(|()| Message::Reload);
+        let mut changes = crate::config::prefs_changes().map(|()| Message::Reload);
+        if self.orbiting.is_some_and(|at| at.elapsed() < flourish::ORBIT) {
+            changes = Subscription::batch([changes, iced::time::every(std::time::Duration::from_millis(16)).map(|_| Message::Frame)]);
+        }
         // A tile let go anywhere.
         if self.tile_drag.is_some() {
             let release = iced::event::listen_with(|event, _, _| match event {
@@ -2012,7 +2043,8 @@ impl Application for Settings {
 
 /// "Orbit settings", as the popup's row names it, without its ellipsis.
 /// Text to copy (a command, a snippet), in a box, with a Copy button.
-fn copyable(code: String) -> Element<'static, Message> {
+fn copyable(code: String, copied: Option<&(String, std::time::Instant)>) -> Element<'static, Message> {
+    let copy = flourish::copy_icon(copied, &code);
     let code_box = widget::container(text::caption(code.clone()).font(iced::Font::MONOSPACE))
         .padding([10, 12])
         .width(Length::Fill)
@@ -2034,7 +2066,7 @@ fn copyable(code: String) -> Element<'static, Message> {
         .spacing(8)
         .align_y(Alignment::Center)
         .push(code_box)
-        .push(tip(button::icon(icon::from_name("edit-copy-symbolic")).on_press(Message::Copy(code)), T.copy, widget::tooltip::Position::Top))
+        .push(tip(button::icon(icon::from_name(copy)).on_press(Message::Copy(code)), T.copy, widget::tooltip::Position::Top))
         .into()
 }
 
