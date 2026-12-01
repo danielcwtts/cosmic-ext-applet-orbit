@@ -102,14 +102,18 @@ Orbit needs COSMIC 1.11 or newer. A few parts need extra packages:
 ## What's in it
 
 **On the panel:** network, Bluetooth, volume, battery and notification icons,
-plus the clock. You can add the weather, the pomodoro timer and AI usage.
-A red badge shows when the battery is low or Wi-Fi drops.
+plus the clock. You can add the weather, the pomodoro timer, AI usage and
+your next meeting ("Standup · 5 min"). A red badge shows when the battery is
+low or Wi-Fi drops, and a red dot with a timer while the screen is recorded.
 
 **Tiles:** Wi-Fi, Bluetooth, VPN, power mode, Do not disturb, dark style,
 airplane mode, microphone, keep awake, tiling, hotspot, pomodoro, keyboard
-layout, DNS, displays, drives, Game Mode, touchpad and accessibility. Click a
-tile to switch it. Its arrow opens more, like Wi-Fi networks or Bluetooth
-devices. You can also make tiles that run your own commands.
+layout, DNS, displays, drives, Game Mode, touchpad, accessibility, screen
+recording (with gpu-screen-recorder) and a color picker. Click a tile to
+switch it. Its arrow opens more, like Wi-Fi networks, Bluetooth devices or
+the battery's health and today's charge. You can also make tiles that run
+your own commands, and **scenes**: one tile setting several things at once,
+like Do not disturb, dark style, volume, brightness and the power mode.
 
 **Sliders:** volume, screen brightness, external monitor brightness and
 keyboard backlight. The mouse wheel moves them too.
@@ -124,11 +128,16 @@ COSMIC Settings that runs `cosmic-ext-applet-orbit --toggle` (Flatpak:
 **Cards:**
 
 - **Calendar** with your synced events and **Join** buttons for video calls
-- **Weather** for now, the next hours and the next days
-- **Notifications**, kept after their popups close
+- **Weather** for now, the next hours and the next days, with alerts before
+  rain, snow, hail or freezing rain
+- **Notifications**, kept after their popups close, grouped by app; mute an
+  app or have one remind you again in an hour
+- **Phone** through KDE Connect: battery, ringing it, notifications
 - **Dynamic island** for what's playing, calls about to start and apps using
   your camera or microphone
-- **Sound**, **System**, **Tasks**, **Note** and **Clocks**
+- **Sound**, **System** (with temperatures, GPU and disks), **Tasks**,
+  **Note** and **Clocks**
+- **Script cards**: cards drawn from what your own commands print
 - **Docker**, **Services**, **SSH**, **Open ports**, **Virtual machines** and
   **AI usage** for developers
 

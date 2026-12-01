@@ -31,6 +31,15 @@
       <li>System load, open to-dos from your task lists, world clocks and timers</li>
       <li>Keyboard layout switching, DNS switching, Game Mode, battery charge limit and keyboard backlight</li>
       <li>Tiles of your own from any command, lit by a status command of your choice</li>
+      <li>Scenes: one tile setting do not disturb, dark style, volume, brightness, the power mode and more at once</li>
+      <li>Screen recording (with gpu-screen-recorder) and color picker tiles</li>
+      <li>Your next meeting on the panel, and a notification as it starts</li>
+      <li>Weather alerts before rain, snow, hail or freezing rain</li>
+      <li>Notifications grouped by app; mute an app, or be reminded again in an hour</li>
+      <li>A phone card through KDE Connect: battery, ringing, notifications</li>
+      <li>Battery health and today's charge; temperatures, GPU load and disk space on the system card</li>
+      <li>Cards of your own, drawn from what a command prints (text or JSON)</li>
+      <li>A keyboard shortcut opens Orbit (--toggle); Tab and Enter work in the popup</li>
       <li>Panel badges for a low battery and a dropped Wi-Fi</li>
       <li>Displays (on, off, scale, mirror), removable drives, network details with Wi-Fi sharing by QR code, and external monitors' brightness over DDC/CI</li>
       <li>Docker's Compose stacks and services: start, stop, restart, their logs and a shell in them</li>
