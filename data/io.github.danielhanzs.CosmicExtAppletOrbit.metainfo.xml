@@ -19,7 +19,7 @@
     <p>Orbit is an independent project, not made or endorsed by System76.</p>
     <ul>
       <li>Wi-Fi, Bluetooth, VPN, power mode, do not disturb, dark style, airplane mode, microphone, keep awake, tiling, accessibility and touchpad tiles, with detail pages</li>
-      <li>Drag to reorder tiles, make them wide or small, show their icons on the panel</li>
+      <li>Settings in a window of their own, laid out as COSMIC Settings: tiles to drag, make wide or small, or add; each card's own page; Claude Code's usage set up with a click</li>
       <li>Volume with output picker, and screen brightness; a sound card with output, microphone and per-app volumes</li>
       <li>Month calendar with events from GNOME Online Accounts calendars</li>
       <li>Media controls, and which apps use the camera or microphone</li>
@@ -37,7 +37,7 @@
       <li>SSH quick connect, open ports and the busiest processes to end, and libvirt virtual machines</li>
       <li>AI coding assistants' usage limits (Claude Code, Codex), on a card and as a meter on the panel</li>
       <li>Quick to-dos and events, a note card, seeking in the playing track, keep awake for a while, and Do not disturb while a pomodoro focus runs</li>
-      <li>Opens as a dropdown, side panel or fullscreen, in one to three columns; one surface or separate islands, each card shown or hidden, in any order, with its own settings page</li>
+      <li>Opens as a dropdown, side panel or fullscreen, in one to three columns; one surface or separate islands, each card shown or hidden and in any order</li>
       <li>In 76 languages, with dates in the region's format</li>
     </ul>
   </description>
@@ -55,7 +55,7 @@
       <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.3.0/data/screenshots/islands.png</image>
     </screenshot>
     <screenshot>
-      <caption>Each card's own settings: the weather's</caption>
+      <caption>The settings window: how the popup opens, its columns and cards</caption>
       <image>https://raw.githubusercontent.com/danielhanzs/cosmic-ext-applet-orbit/v1.3.0/data/screenshots/settings.png</image>
     </screenshot>
   </screenshots>

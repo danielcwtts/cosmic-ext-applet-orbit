@@ -113,6 +113,9 @@ Options:
 The settings window is its own: `cosmic-ext-applet-orbit --settings [page]`,
 where the page is `tiles` or a card's name (`weather`, `clocks`, `usage`,
 `controls`).
+With `ORBIT_PREVIEW` set (to anything), it shows its page alone, without the
+side bar, in a magenta line to cut it out by; click it first, so no other
+window covers part of it.
 - `user`: your name and picture in the header
 
 ## Releasing

@@ -1309,6 +1309,11 @@ impl Application for Settings {
     }
 
     fn nav_model(&self) -> Option<&nav_bar::Model> {
+        // A preview's screenshot is the page alone: the side may be under
+        // another window, which mustn't end up in it.
+        if std::env::var_os("ORBIT_PREVIEW").is_some() {
+            return None;
+        }
         Some(&self.nav)
     }
 
@@ -1599,10 +1604,22 @@ impl Application for Settings {
                 column.push(text::title3(page.title())).push(body)
             }
         };
-        widget::scrollable(widget::container(column).padding([16, 24, 32, 24]).center_x(Length::Fill))
+        let page: Element<'_, Message> = widget::scrollable(widget::container(column).padding([16, 24, 32, 24]).center_x(Length::Fill))
             .id(self.scroll.clone())
             .width(Length::Fill)
             .height(Length::Fill)
+            .into();
+        // ORBIT_PREVIEW: a magenta line around the page, to find the window by
+        // in a screenshot of the whole screen and cut it out.
+        if std::env::var_os("ORBIT_PREVIEW").is_none() {
+            return page;
+        }
+        widget::container(page)
+            .padding(3)
+            .class(cosmic::theme::Container::custom(|_| widget::container::Style {
+                border: iced::Border { color: iced::Color::from_rgb(1.0, 0.0, 1.0), width: 3.0, ..Default::default() },
+                ..Default::default()
+            }))
             .into()
     }
 }

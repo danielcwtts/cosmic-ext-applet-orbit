@@ -21,20 +21,20 @@ This is an unofficial community project. It isn't made or endorsed by System76.
 <table>
 <tr>
 <td align="center">
-<img src="data/screenshots/dropdown.png" height="360" alt="Orbit's popup with tiles, the calendar and the weather">
+<img src="data/screenshots/dropdown.png" height="360" alt="Orbit's popup with tiles, the calendar and the weather as a bar hour by hour and the days on one temperature scale">
 <br><sub>The popup</sub>
 </td>
 <td align="center">
-<img src="data/screenshots/islands.png" height="360" alt="Orbit's cards as separate islands">
+<img src="data/screenshots/islands.png" height="360" alt="Orbit's cards as separate islands, with the AI usage and world clocks">
 <br><sub>Cards as separate islands</sub>
 </td>
 <td align="center">
-<img src="data/screenshots/settings.png" height="360" alt="The weather card's settings">
-<br><sub>A card's settings</sub>
+<img src="data/screenshots/settings.png" height="360" alt="Orbit's settings window: how the popup opens, its columns and cards">
+<br><sub>The settings window</sub>
 </td>
 </tr>
 </table>
-<img src="data/screenshots/columns.png" width="760" alt="Orbit in three columns of cards">
+<img src="data/screenshots/columns.png" width="760" alt="Orbit in three columns: the calendar, weather, clocks, tasks, a note, the system load and AI usage">
 <br><sub>Three columns of cards</sub>
 </div>
 
