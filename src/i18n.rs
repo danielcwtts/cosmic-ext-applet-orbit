@@ -379,6 +379,10 @@ strings!(
     new_script_card,
     script_interval,
     script_failed,
+    keyboard_shortcut,
+    shortcut_command,
+    shortcut_hint,
+    open_shortcuts,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

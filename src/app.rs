@@ -42,6 +42,10 @@ mod cards;
 mod pages;
 
 const WIDTH: f32 = 380.0;
+/// The popup's content: Tab moves the focus within it, not onto the panel's button.
+const POPUP: &str = "orbit-popup";
+/// Focused when the popup opens from the keyboard shortcut.
+const FIRST_TILE: &str = "orbit-first-tile";
 /// Between the popup's columns.
 const GAP: f32 = 24.0;
 const SLIDE: Duration = Duration::from_millis(220);
@@ -263,6 +267,8 @@ pub struct App {
     core: app::Core,
     prefs: Prefs,
     popup: Option<window::Id>,
+    /// Opened from the keyboard shortcut: the first tile takes the focus.
+    keyed: bool,
     opened: Instant,
     /// When opening last read what the cards show.
     read_on_open: Option<Instant>,
@@ -505,6 +511,12 @@ pub enum Message {
     Close,
     /// Esc: back to the main page, or the popup closed.
     Escape,
+    /// `--toggle`, from the keyboard shortcut.
+    Shortcut,
+    /// Tab (true with Shift: backwards).
+    Tab(bool),
+    /// A popup got the keyboard.
+    PopupFocused(window::Id),
     /// The wheel over a window: on the panel's, the volume.
     Wheel(window::Id, iced::mouse::ScrollDelta),
     /// A middle click on a window: on the panel's, mute.
@@ -1378,6 +1390,7 @@ impl App {
         self.sample = None;
         self.cpu_history.clear();
         self.net_history.clear();
+        self.keyed = false;
         match self.popup.take() {
             Some(id) => cosmic::surface::surface_task(surface::action::destroy_popup(id)),
             None => Task::none(),
@@ -1504,7 +1517,7 @@ impl App {
         column.into()
     }
 
-    fn tile_view(&self, tile: Tile) -> Element<'_, Message> {
+    fn tile_view(&self, tile: Tile, first: bool) -> Element<'_, Message> {
         let view = self.tile(tile);
         let small = self.prefs.small.contains(&tile);
         let style = self.prefs.tile_style;
@@ -1557,6 +1570,7 @@ impl App {
             .width(Length::Fill)
             .height(Length::Fixed(60.0))
             .on_press(Message::TileClick(tile));
+        let button = if first { button.id(widget::Id::new(FIRST_TILE)) } else { button };
         let tip: Element<'_, Message> = button.into();
         if small {
             widget::tooltip(tip, text::caption(view.title), widget::tooltip::Position::Top).into()
@@ -1571,10 +1585,10 @@ impl App {
         for row in rows(&shown, &self.prefs.small) {
             let mut line = widget::Row::new().spacing(8);
             let mut used = 0;
-            for (_, tile) in row {
+            for (i, tile) in row {
                 let width = if self.prefs.small.contains(&tile) { 1 } else { 2 };
                 used += width;
-                line = line.push(widget::container(self.tile_view(tile)).width(Length::FillPortion(width)));
+                line = line.push(widget::container(self.tile_view(tile, i == 0)).width(Length::FillPortion(width)));
             }
             if used < 4 {
                 line = line.push(widget::space().width(Length::FillPortion(4 - used)));
@@ -2280,11 +2294,14 @@ impl cosmic::Application for App {
     type Flags = ();
     const APP_ID: &'static str = crate::APP_ID;
 
-    fn init(core: app::Core, _flags: ()) -> (Self, app::Task<Message>) {
+    fn init(mut core: app::Core, _flags: ()) -> (Self, app::Task<Message>) {
+        // Tab is ours: libcosmic's moves the focus through every window, the panel's button too.
+        core.set_keyboard_nav(false);
         let mut app = Self {
             core,
             prefs: Prefs::load(),
             popup: None,
+            keyed: false,
             opened: Instant::now(),
             read_on_open: None,
             page: Page::Main,
@@ -2547,6 +2564,26 @@ impl cosmic::Application for App {
             // NetworkManager's question answered, not left hanging.
             Message::Escape if self.page == Page::Password => return self.update(Message::PasswordCancel),
             Message::Escape => return self.update(Message::Page(Page::Main)),
+            Message::Shortcut => {
+                self.keyed = self.popup.is_none();
+                return self.update(Message::Toggle);
+            }
+            Message::Tab(back) if self.popup.is_some() => {
+                use iced::advanced::widget::operation::{focusable, scoped};
+                let action = if back {
+                    iced::runtime::Action::widget(scoped(widget::Id::new(POPUP), focusable::focus_previous()))
+                } else {
+                    iced::runtime::Action::widget(scoped(widget::Id::new(POPUP), focusable::focus_next()))
+                };
+                return iced::runtime::task::effect(action);
+            }
+            Message::Tab(_) => {}
+            // Not before: the popup's widgets are there once it has the keyboard.
+            Message::PopupFocused(id) if self.keyed && self.popup == Some(id) => {
+                self.keyed = false;
+                return iced::widget::operation::focus(widget::Id::new(FIRST_TILE));
+            }
+            Message::PopupFocused(_) => {}
             Message::Wheel(id, delta) if Some(id) == self.core.main_window_id() => {
                 let steps = self.notches(delta);
                 if steps != 0.0 {
@@ -3753,6 +3790,7 @@ impl cosmic::Application for App {
             if preview().is_some() { Subscription::none() } else { crate::config::prefs_changes().map(|()| Message::PrefsChanged) },
             // A preview leaves passwords to the Orbit on the panel.
             if preview().is_some() { Subscription::none() } else { agent::subscription().map(Message::Secret) },
+            if preview().is_some() { Subscription::none() } else { crate::shortcut::subscription().map(|()| Message::Shortcut) },
             desktop::a11y().map(Message::A11y),
             desktop::screen_reader().map(Message::Reader),
             workspaces::subscription().map(Message::Workspaces),
@@ -3785,6 +3823,16 @@ impl cosmic::Application for App {
                         key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                         ..
                     }) if status == iced::event::Status::Ignored => Some(Message::Escape),
+                    iced::Event::Keyboard(iced::keyboard::Event::KeyPressed {
+                        key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Tab),
+                        modifiers,
+                        ..
+                    }) if status == iced::event::Status::Ignored && !modifiers.control() => Some(Message::Tab(modifiers.shift())),
+                    iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(Wayland::Popup(
+                        iced::event::wayland::PopupEvent::Focused,
+                        _,
+                        id,
+                    ))) => Some(Message::PopupFocused(id)),
                     _ => None,
                 }
             }),
@@ -4041,6 +4089,7 @@ impl cosmic::Application for App {
             if layout == Layout::Side { surface.height(Length::Fill).into() } else { surface.into() }
         };
         let body: Element<'_, Message> = if preview().is_some() { preview_frame(body) } else { body };
+        let body = container(body).id(widget::Id::new(POPUP));
         match layout {
             Layout::Dropdown => cosmic::widget::autosize::autosize(
                 container(body).width(Length::Fixed(width)),

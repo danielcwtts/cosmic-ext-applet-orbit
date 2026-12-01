@@ -325,3 +325,7 @@ script-cards-hint = Cards drawn from what your commands print, read again while 
 new-script-card = New script card
 script-interval = Every how many seconds (at least 5)
 script-failed = The script failed
+keyboard-shortcut = Keyboard shortcut
+shortcut-command = Open Orbit from the keyboard
+shortcut-hint = In COSMIC Settings, add a custom shortcut that runs this command. In the popup, Tab moves between buttons, Enter presses one, Esc goes back.
+open-shortcuts = Shortcuts…
