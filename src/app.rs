@@ -24,7 +24,7 @@ use crate::{
     icons,
     desktop,
     style,
-    ddc, dev, displays, docker, keyboard, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
+    ddc, dev, displays, docker, keyboard, script, services, usage, shift::shift, swipe::swipe, system, tasks, workspaces,
     i18n::{self, T},
     media::{self, Media},
     notifications::{self, Notification},
@@ -421,6 +421,8 @@ pub struct App {
     custom_on: Vec<u32>,
     custom_asked: Option<Instant>,
     custom_polling: bool,
+    /// The user's script cards' output, by id.
+    scripts: HashMap<u32, script::State>,
     pomodoro: pomodoro::Pomodoro,
     weather: Option<Weather>,
     /// When the weather was last asked for, and which ask is the latest.
@@ -635,6 +637,11 @@ pub enum Message {
     GameModeHeld(bool),
     RunCustom(u32),
     CustomOn(Vec<u32>),
+    /// A script card's output, by its id; run it again now; a command of
+    /// its rows or buttons, then it again.
+    Script(u32, Result<script::Output, String>),
+    ScriptRun(u32),
+    ScriptCommand(u32, String),
     Spawn(&'static str, &'static [&'static str]),
     None,
 }
@@ -1160,6 +1167,11 @@ impl App {
         if self.prefs.sections.contains(&Section::Tasks) {
             tasks.push(run(async { Message::Tasks(tasks::open().await) }));
         }
+        for &section in &sections {
+            if let Section::Script(id) = section {
+                tasks.push(self.run_script(id));
+            }
+        }
         if self.weather_wanted() && self.weather_read.is_none_or(|at| at.elapsed() > Duration::from_secs(30 * 60)) {
             tasks.push(self.update(Message::CheckWeather));
         }
@@ -1169,6 +1181,20 @@ impl App {
             tasks.push(fire(async move { _ = sys::scan_wifi(device).await }));
         }
         tasks
+    }
+
+    /// A script card's command run, unless it runs already (or the card is
+    /// gone). Not in a preview: what it prints is the user's.
+    fn run_script(&mut self, id: u32) -> app::Task<Message> {
+        let Some(card) = self.prefs.scripts.iter().find(|c| c.id == id) else { return Task::none() };
+        let state = self.scripts.entry(id).or_default();
+        if state.busy || private() {
+            return Task::none();
+        }
+        state.busy = true;
+        state.at = Some(Instant::now());
+        let command = card.command.clone();
+        run(async move { Message::Script(id, script::run(command).await) })
     }
 
     /// Looking for Bluetooth devices started, or (if it runs) stopped.
@@ -1431,6 +1457,7 @@ impl App {
             Section::Ssh => (self.ssh_view(), Look::Padded),
             Section::Ports => (self.ports_view(), Look::Padded),
             Section::Vms => (self.vms_view(), Look::Padded),
+            Section::Script(id) => (self.script_view(id)?, Look::Padded),
             Section::Notes => (
                 iced::widget::text_editor(&self.note)
                     .placeholder(T.note_placeholder)
@@ -1903,6 +1930,8 @@ pub(crate) fn section_name(section: Section) -> &'static str {
         Section::Ssh => "SSH",
         Section::Ports => T.section_ports,
         Section::Vms => T.section_vms,
+        // Its own name is in the user's list (see `settings`).
+        Section::Script(_) => T.script_card,
     }
 }
 
@@ -2070,6 +2099,7 @@ impl cosmic::Application for App {
             custom_on: Vec::new(),
             custom_asked: None,
             custom_polling: false,
+            scripts: HashMap::new(),
             pomodoro: pomodoro::Pomodoro::default(),
             weather: None,
             weather_read: None,
@@ -2236,6 +2266,12 @@ impl cosmic::Application for App {
                 let mut fresh = Prefs::load_shared();
                 // The user's own tiles too: saved by the window just before.
                 fresh.custom = crate::config::load_custom();
+                fresh.scripts = crate::config::load_scripts();
+                // A script card changed: read anew (on the next tick, if open).
+                self.scripts.retain(|id, _| {
+                    let command = |p: &Prefs| p.scripts.iter().find(|c| c.id == *id).map(|c| c.command.clone());
+                    command(&fresh).is_some() && command(&fresh) == command(&self.prefs)
+                });
                 fresh.recent_ssh = std::mem::take(&mut self.prefs.recent_ssh);
                 let wanted = self.weather_wanted();
                 let usage_was = self.usage_wanted();
@@ -2598,6 +2634,20 @@ impl cosmic::Application for App {
                             }
                             Message::CustomOn(on)
                         }));
+                    }
+                }
+                // The script cards shown, each at its interval: only while in sight.
+                if self.popup.is_some() && self.page == Page::Main {
+                    let due: Vec<u32> = self
+                        .prefs
+                        .scripts
+                        .iter()
+                        .filter(|c| self.prefs.sections.contains(&Section::Script(c.id)))
+                        .filter(|c| self.scripts.get(&c.id).and_then(|s| s.at).is_none_or(|at| at.elapsed() >= c.every()))
+                        .map(|c| c.id)
+                        .collect();
+                    for id in due {
+                        tasks.push(self.run_script(id));
                     }
                 }
                 // The machine's load every two seconds, while it shows.
@@ -2988,6 +3038,25 @@ impl cosmic::Application for App {
             Message::CustomOn(on) => {
                 self.custom_polling = false;
                 self.custom_on = on;
+            }
+            // Dropped when the card changed meanwhile: from its old command.
+            Message::Script(id, out) => {
+                if let Some(state) = self.scripts.get_mut(&id) {
+                    state.busy = false;
+                    state.out = Some(out);
+                }
+            }
+            Message::ScriptRun(id) => {
+                if self.popup.is_some() {
+                    return self.run_script(id);
+                }
+            }
+            Message::ScriptCommand(id, command) => {
+                crate::host::spawn("sh", &["-c", command.as_str()]);
+                return run(async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    Message::ScriptRun(id)
+                });
             }
             Message::TimerInput(input) => {
                 // Digits only, a day at most.

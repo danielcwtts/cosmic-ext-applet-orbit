@@ -52,6 +52,30 @@ pub struct Custom {
     pub confirm: bool,
 }
 
+/// A card of the user's own: what a command prints (see `crate::script`),
+/// read again every `interval_secs` while the popup is open.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ScriptCard {
+    pub id: u32,
+    pub name: String,
+    pub command: String,
+    pub interval_secs: u32,
+}
+
+impl Default for ScriptCard {
+    fn default() -> Self {
+        Self { id: 0, name: String::new(), command: String::new(), interval_secs: 60 }
+    }
+}
+
+impl ScriptCard {
+    /// Not more often than every five seconds.
+    pub fn every(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.interval_secs.max(5).into())
+    }
+}
+
 /// How strongly a tile shows that it's on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TileStyle {
@@ -180,6 +204,8 @@ pub enum Section {
     Ports,
     /// libvirt's virtual machines.
     Vms,
+    /// The user's own, by its id (see `ScriptCard`).
+    Script(u32),
 }
 
 impl Section {
@@ -240,6 +266,9 @@ pub struct Prefs {
     /// (see `custom`): COSMIC's config folder is shared with other Flatpaks.
     #[serde(skip)]
     pub recent_ssh: Vec<String>,
+    /// Cards of the user's own, each a command. Kept apart (see `custom`).
+    #[serde(skip)]
+    pub scripts: Vec<ScriptCard>,
     /// Do not disturb while a pomodoro focus runs.
     pub focus_dnd: bool,
     /// Shown parts of the popup, in order; the rest are hidden.
@@ -308,6 +337,7 @@ impl Default for Prefs {
             focus_dnd: false,
             pinned_services: Vec::new(),
             recent_ssh: Vec::new(),
+            scripts: Vec::new(),
             // The cards added later start off, there to turn on.
             sections: Section::ALL
                 .into_iter()
@@ -348,6 +378,7 @@ impl Prefs {
     pub fn load() -> Self {
         let mut prefs = Self::load_shared();
         prefs.custom = load_custom();
+        prefs.scripts = load_scripts();
         prefs.recent_ssh = match private("recent-ssh.json").and_then(|path| std::fs::read(path).ok()) {
             Some(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
             None => {
@@ -424,6 +455,7 @@ impl Prefs {
             Section::Status | Section::Controls => 0,
             Section::Calendar | Section::Weather | Section::Tasks | Section::Clocks | Section::Notes | Section::Services | Section::Ssh => 1,
             Section::Notifications | Section::Island | Section::Audio | Section::System | Section::Docker | Section::Ports | Section::Vms | Section::Usage => 2,
+            Section::Script(_) => 2,
         };
         let put = self.placement.iter().find(|(s, _)| *s == section).map(|(_, c)| *c as usize);
         put.unwrap_or(own).min(self.columns() - 1)
@@ -515,21 +547,38 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 /// The user's tiles. A file that doesn't read (a hand edit gone wrong) is
 /// moved aside, not later overwritten with nothing.
 pub fn load_custom() -> Vec<Custom> {
-    let Some(path) = custom_path() else { return Vec::new() };
+    load_list(custom_path(), "tiles")
+}
+
+/// Written whole and then moved into place, readable by the user alone.
+pub fn save_custom(custom: &[Custom]) {
+    save_list(custom_path(), custom, "tiles");
+}
+
+/// The user's script cards, kept as their tiles are.
+pub fn load_scripts() -> Vec<ScriptCard> {
+    load_list(private("script-cards.json"), "script cards")
+}
+
+pub fn save_scripts(scripts: &[ScriptCard]) {
+    save_list(private("script-cards.json"), scripts, "script cards");
+}
+
+fn load_list<T: serde::de::DeserializeOwned>(path: Option<std::path::PathBuf>, what: &str) -> Vec<T> {
+    let Some(path) = path else { return Vec::new() };
     let Ok(bytes) = std::fs::read(&path) else { return Vec::new() };
     serde_json::from_slice(&bytes).unwrap_or_else(|err| {
         let aside = path.with_extension("json.bad");
-        tracing::warn!("your tiles in {} don't read ({err}); kept as {}", path.display(), aside.display());
+        tracing::warn!("your {what} in {} don't read ({err}); kept as {}", path.display(), aside.display());
         _ = std::fs::rename(&path, aside);
         Vec::new()
     })
 }
 
-/// Written whole and then moved into place, readable by the user alone.
-pub fn save_custom(custom: &[Custom]) {
-    let Some(path) = custom_path() else { return };
-    if let Err(err) = write_private(&path, &serde_json::to_vec_pretty(custom).unwrap_or_default()) {
-        tracing::warn!("cannot save your tiles: {err}");
+fn save_list<T: serde::Serialize>(path: Option<std::path::PathBuf>, list: &[T], what: &str) {
+    let Some(path) = path else { return };
+    if let Err(err) = write_private(&path, &serde_json::to_vec_pretty(list).unwrap_or_default()) {
+        tracing::warn!("cannot save your {what}: {err}");
     }
 }
 
@@ -602,5 +651,20 @@ mod tests {
         prefs.placement = vec![(Section::Status, 2)];
         prefs.columns = Some(2);
         assert_eq!(prefs.column(Section::Status), 1);
+    }
+
+    /// Through cosmic-config, as saved: the cards of before read as before,
+    /// and the user's own with them.
+    #[test]
+    fn old_sections_still_read_with_script_cards() {
+        let dir = std::env::temp_dir().join(format!("orbit-test-{}", std::process::id()));
+        let c = Config::with_custom_path("orbit.test", 1, dir.clone()).unwrap();
+        let file = dir.join("cosmic/orbit.test/v1/sections");
+        std::fs::write(&file, "[Status, Controls, Usage]").unwrap();
+        assert_eq!(c.get::<Vec<Section>>("sections").unwrap(), [Section::Status, Section::Controls, Section::Usage]);
+        c.set("sections", vec![Section::Weather, Section::Script(3)]).unwrap();
+        assert!(std::fs::read_to_string(&file).unwrap().contains("Script(3)"));
+        assert_eq!(c.get::<Vec<Section>>("sections").unwrap(), [Section::Weather, Section::Script(3)]);
+        _ = std::fs::remove_dir_all(dir);
     }
 }

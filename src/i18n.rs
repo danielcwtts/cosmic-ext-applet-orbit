@@ -327,6 +327,12 @@ strings!(
     cards_general,
     cards_system,
     no_more_events,
+    script_card,
+    script_cards,
+    script_cards_hint,
+    new_script_card,
+    script_interval,
+    script_failed,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

@@ -20,6 +20,7 @@ mod media;
 mod notifications;
 mod pomodoro;
 mod sky;
+mod script;
 mod services;
 mod settings;
 mod shift;
