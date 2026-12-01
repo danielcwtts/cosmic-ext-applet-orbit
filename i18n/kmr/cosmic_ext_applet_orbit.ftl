@@ -379,3 +379,5 @@ pollen-olive = Olive
 pollen-ragweed = Ragweed
 sunrise-in = Sunrise in
 sunset-in = Sunset in
+more-places = More places
+add-place = Add a place

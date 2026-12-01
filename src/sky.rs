@@ -20,6 +20,8 @@ pub struct Glyph {
     pub day: bool,
     pub t: f32,
     pub color: Option<Color>,
+    /// The moon's phase, drawn at night (see `moon::phase`).
+    pub moon: f32,
 }
 
 /// What moves behind the weather's head: the weather now, faintly.
@@ -74,11 +76,23 @@ fn sun(frame: &mut Frame, c: Point, r: f32, t: f32, color: Color) {
     }
 }
 
-/// A crescent moon, open to the right.
-fn moon(frame: &mut Frame, c: Point, r: f32, color: Color) {
+/// The moon at `phase` (0 new, 0.5 full), lit on the right while waxing as
+/// seen from the north. Its dark part faint, so a new moon still shows.
+// ponytail: northern view only; flip `side` by the place's latitude if the south asks.
+fn moon(frame: &mut Frame, c: Point, r: f32, color: Color, phase: f32) {
+    frame.fill(&Path::circle(c, r), faded(color, 0.15));
+    let side = if phase < 0.5 { 1.0 } else { -1.0 };
+    // The shadow's edge, an ellipse's half: as wide as the disc when new, flipped when full.
+    let edge = 1.0 - 2.0 * crate::moon::illumination(phase as f64) as f32;
+    const STEPS: usize = 16;
+    let at = |i: usize, width: f32| {
+        let a = -PI / 2.0 + PI * i as f32 / STEPS as f32;
+        Point::new(c.x + side * width * r * a.cos(), c.y + r * a.sin())
+    };
     let path = Path::new(|b| {
-        b.arc(Arc { center: c, radius: r, start_angle: Radians(PI / 2.0), end_angle: Radians(PI * 1.5) });
-        b.quadratic_curve_to(Point::new(c.x - r * 0.9, c.y), Point::new(c.x, c.y + r));
+        b.move_to(at(0, 1.0));
+        (1..=STEPS).for_each(|i| b.line_to(at(i, 1.0)));
+        (0..=STEPS).rev().for_each(|i| b.line_to(at(i, edge)));
         b.close();
     });
     frame.fill(&path, color);
@@ -128,12 +142,12 @@ impl<M> canvas::Program<M, cosmic::Theme, Renderer> for Glyph {
         };
         match (self.condition, self.day) {
             (Condition::Clear, true) => sun(&mut frame, Point::new(8.0, 8.0), 3.2, t, warm),
-            (Condition::Clear, false) => moon(&mut frame, Point::new(8.5, 8.0 + bob), 5.2, fg),
+            (Condition::Clear, false) => moon(&mut frame, Point::new(8.0, 8.0 + bob), 5.2, fg, self.moon),
             (Condition::PartlyCloudy, day) => {
                 if day {
                     sun(&mut frame, Point::new(5.5, 5.5), 2.2, t, warm);
                 } else {
-                    moon(&mut frame, Point::new(6.0, 5.0 + bob * 0.5), 3.4, faded(fg, 0.7));
+                    moon(&mut frame, Point::new(6.0, 5.0 + bob * 0.5), 3.4, faded(fg, 0.7), self.moon);
                 }
                 cloud(&mut frame, 9.3 + bob, 14.5, 12.0, fg);
             }

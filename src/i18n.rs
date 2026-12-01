@@ -433,6 +433,8 @@ strings!(
     pollen_ragweed,
     sunrise_in,
     sunset_in,
+    more_places,
+    add_place,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
