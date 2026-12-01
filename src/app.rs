@@ -1069,11 +1069,12 @@ impl App {
         }
         // The calendar opens on today, whatever month was left shown.
         let today = self.now.date();
+        let mut tasks = vec![untip];
         if self.visible != today.first_of_month() {
             self.selected = today;
             self.visible = today.first_of_month();
+            tasks.push(self.load_events());
         }
-        let mut tasks = vec![untip];
         if self.read_on_open.is_none_or(|at| at.elapsed() > REREAD) {
             self.read_on_open = Some(Instant::now());
             tasks.extend(self.read_shown());
@@ -1611,11 +1612,16 @@ impl App {
             return fire(desktop::notify(summary.to_string(), body.to_string()));
         }
         let now = Zoned::now();
+        // A new day, maybe after a night suspended (Instants stood still):
+        // today's events and the forecast read anew.
         if now.date() != self.now.date() {
             self.selected = now.date();
             self.visible = now.date().first_of_month();
             self.now = now;
-            return self.load_events();
+            self.events_read = None;
+            self.weather_read = None;
+            let weather = if self.weather_wanted() { self.update(Message::CheckWeather) } else { Task::none() };
+            return Task::batch([self.load_events(), weather]);
         }
         self.now = now;
         Task::none()
@@ -2166,10 +2172,12 @@ impl cosmic::Application for App {
                 Message::Toggle
             }));
         }
-        tasks.push(run(async {
-            tokio::time::sleep(Duration::from_secs(3)).await;
-            Message::CheckWeather
-        }));
+        if app.weather_wanted() {
+            tasks.push(run(async {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                Message::CheckWeather
+            }));
+        }
         // Not at once: the session is still starting.
         tasks.push(run(async {
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -2196,18 +2204,19 @@ impl cosmic::Application for App {
             Message::Close => return self.close(),
             Message::Escape if self.popup.is_none() => {}
             Message::Escape if self.page == Page::Main => return self.close(),
+            // NetworkManager's question answered, not left hanging.
+            Message::Escape if self.page == Page::Password => return self.update(Message::PasswordCancel),
             Message::Escape => return self.update(Message::Page(Page::Main)),
             Message::Nudge(step) if step == 0.0 => {}
             Message::Nudge(step) => {
                 let level = (self.audio.volume + step).clamp(0.0, 1.0);
                 return self.update(Message::Volume(level));
             }
+            // Clicked away: what close() does, the popup already gone.
             Message::Closed(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
-                    if self.page != Page::Password {
-                        self.page = Page::Main;
-                    }
+                    return self.close();
                 }
             }
             Message::Page(page) => {
@@ -2806,6 +2815,10 @@ impl cosmic::Application for App {
             Message::Weather(asked, weather) => {
                 // Only the latest answer (an older one may be another place's);
                 // a failed read keeps what was shown.
+                // Failed (offline at login): read again at the next opening.
+                if asked == self.weather_asked && weather.is_none() {
+                    self.weather_read = None;
+                }
                 if asked == self.weather_asked && (weather.is_some() || self.weather.is_none()) {
                     if self.weather.is_none() {
                         self.weather_shown = Instant::now();

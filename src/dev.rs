@@ -216,7 +216,8 @@ impl Vm {
 
 /// libvirt's machines; None: no libvirt to ask.
 pub async fn vms() -> Option<Vec<Vm>> {
-    host("virsh", &["-c", LIBVIRT, "list", "--all"]).await.map(|text| parse_virsh(&text))
+    // The states in English, as running() reads them.
+    host("env", &["LC_ALL=C", "virsh", "-c", LIBVIRT, "list", "--all"]).await.map(|text| parse_virsh(&text))
 }
 
 /// " Id   Name          State\n----\n 1    win11   running\n -    lab   shut off"

@@ -367,8 +367,21 @@ impl Prefs {
     /// What is saved in COSMIC's config, without what Orbit keeps privately.
     pub fn load_shared() -> Self {
         let Some(c) = config() else { return Self::default() };
-        if let Ok(prefs) = c.get::<Prefs>("prefs") {
-            return prefs;
+        match c.get::<Prefs>("prefs") {
+            Ok(prefs) => return prefs,
+            // Saved but not readable (a newer Orbit's, a hand edit): kept
+            // aside before the defaults are saved over it.
+            Err(err) if err.is_err() => {
+                let saved = config_home().map(|home| home.join("cosmic").join(crate::APP_ID).join("v1").join("prefs"));
+                let aside = private("prefs.bad");
+                if let (Some(saved), Some(aside)) = (saved, aside) {
+                    tracing::warn!("your settings don't read ({err}); kept as {}", aside.display());
+                    _ = std::fs::create_dir_all(aside.parent().unwrap_or(&aside));
+                    _ = std::fs::copy(saved, aside);
+                }
+                return Self::default();
+            }
+            Err(_) => {}
         }
         // Kept a key each before 0.2.
         let mut prefs = Self::default();
@@ -449,10 +462,13 @@ fn custom_path() -> Option<std::path::PathBuf> {
 
 /// A file in Orbit's own config folder (private to it in the Flatpak).
 fn private(name: &str) -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    Some(config_home()?.join(crate::APP_ID).join(name))
+}
+
+fn config_home() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".config")))?;
-    Some(base.join(crate::APP_ID).join(name))
+        .or_else(|| std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".config")))
 }
 
 /// The SSH places used lately, saved privately.

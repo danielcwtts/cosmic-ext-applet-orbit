@@ -47,8 +47,12 @@ impl Event {
                 (day.weekday().to_monday_zero_offset() as i64 - d.start.weekday().to_monday_zero_offset() as i64).rem_euclid(7),
             )),
             Some("MONTHLY") => {
-                let this = day.with().day(d.start.day()).build().unwrap_or(day);
-                if this <= day { this } else { this.saturating_sub(jiff::Span::new().months(1)) }
+                // A month without that day (no 31st) has none: the month before.
+                let on = |month: civil::Date| month.with().day(d.start.day()).build().ok();
+                match on(day) {
+                    Some(this) if this <= day => this,
+                    _ => on(day.saturating_sub(jiff::Span::new().months(1))).unwrap_or(d.start),
+                }
             }
             Some(_) => {
                 let this = d.start.with().year(day.year()).build().unwrap_or(d.start);
@@ -430,6 +434,11 @@ mod tests {
         assert!(birthday.on(civil::date(2026, 5, 3)));
         assert!(!birthday.on(civil::date(2026, 5, 4)));
         assert!(!birthday.on(civil::date(2026, 5, 2)));
+        // On the 31st: not on the 1st of a month without one.
+        let rent = AllDay { start: civil::date(2026, 1, 31), length: 1, repeats: Some("MONTHLY") };
+        let rent = Event { days: Some(rent), ..holiday.clone() };
+        assert!(rent.on(civil::date(2026, 10, 31)));
+        assert!(!rent.on(civil::date(2026, 11, 1)) && !rent.on(civil::date(2026, 11, 30)) && !rent.on(civil::date(2026, 12, 1)));
     }
 
     #[test]

@@ -5,9 +5,11 @@
 
 use crate::host;
 
+/// In English (apt's "upgradable from" is translated), and at most two
+/// minutes: a hanging one is ended, not left to pile up hourly.
 async fn lines(program: &str, args: &[&str]) -> Vec<String> {
-    let Ok(out) = host::command(program).args(args).output().await else { return Vec::new() };
-    String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect()
+    let args = [&["LC_ALL=C", program], args].concat();
+    host::output("env", &args, 120).await.map(|out| out.lines().map(str::to_string).collect()).unwrap_or_default()
 }
 
 /// How many updates wait, packages and Flatpaks together.
