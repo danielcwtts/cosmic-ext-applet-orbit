@@ -327,6 +327,15 @@ strings!(
     cards_general,
     cards_system,
     no_more_events,
+    scenes,
+    scenes_hint,
+    new_scene,
+    leave_as_is,
+    volume,
+    brightness,
+    icon,
+    meeting,
+    night,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

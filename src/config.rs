@@ -52,6 +52,62 @@ pub struct Custom {
     pub confirm: bool,
 }
 
+/// The icons a scene can have; the first when none is picked.
+pub const SCENE_ICONS: [&str; 8] = [
+    "starred-symbolic",
+    "camera-video-symbolic",
+    "weather-clear-night-symbolic",
+    "weather-clear-symbolic",
+    "view-reveal-symbolic",
+    "audio-headphones-symbolic",
+    "applications-games-symbolic",
+    "user-home-symbolic",
+];
+
+/// Several settings at one click. Each None is left as it is.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Scene {
+    pub id: u32,
+    pub name: String,
+    /// An icon name; empty: a generic one.
+    pub icon: String,
+    pub dnd: Option<bool>,
+    pub dark: Option<bool>,
+    /// 0..1, as the sliders.
+    pub volume: Option<f32>,
+    pub mic_muted: Option<bool>,
+    pub brightness: Option<f32>,
+    /// A power profile: "power-saver", "balanced", "performance".
+    pub power: Option<String>,
+    pub game_mode: Option<bool>,
+    pub keep_awake: Option<bool>,
+    pub airplane: Option<bool>,
+}
+
+impl Scene {
+    /// Whether `now` (the same fields, None where unknown) already is as
+    /// this scene sets it. Levels within a few percent: the sliders and
+    /// wpctl round.
+    pub fn matches(&self, now: &Scene) -> bool {
+        fn same<T: PartialEq>(want: &Option<T>, now: &Option<T>) -> bool {
+            want.is_none() || want == now
+        }
+        fn near(want: Option<f32>, now: Option<f32>) -> bool {
+            want.is_none_or(|w| now.is_some_and(|n| (w - n).abs() <= 0.03 + f32::EPSILON))
+        }
+        same(&self.dnd, &now.dnd)
+            && same(&self.dark, &now.dark)
+            && near(self.volume, now.volume)
+            && same(&self.mic_muted, &now.mic_muted)
+            && near(self.brightness, now.brightness)
+            && same(&self.power, &now.power)
+            && same(&self.game_mode, &now.game_mode)
+            && same(&self.keep_awake, &now.keep_awake)
+            && same(&self.airplane, &now.airplane)
+    }
+}
+
 /// How strongly a tile shows that it's on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TileStyle {
@@ -286,6 +342,8 @@ pub struct Prefs {
     pub columns: Option<u8>,
     /// Parts put in another column than their own.
     pub placement: Vec<(Section, u8)>,
+    /// Tiles setting several things at once.
+    pub scenes: Vec<Scene>,
 }
 
 impl Default for Prefs {
@@ -336,6 +394,7 @@ impl Default for Prefs {
             columns: None,
             clocks: Vec::new(),
             placement: Vec::new(),
+            scenes: Vec::new(),
         }
     }
 }
@@ -602,5 +661,24 @@ mod tests {
         prefs.placement = vec![(Section::Status, 2)];
         prefs.columns = Some(2);
         assert_eq!(prefs.column(Section::Status), 1);
+    }
+
+    #[test]
+    fn scenes_match_what_they_set() {
+        let night = Scene { dark: Some(true), volume: Some(0.3), power: Some("power-saver".into()), ..Default::default() };
+        let mut now = Scene { dnd: Some(false), dark: Some(true), volume: Some(0.32), power: Some("power-saver".into()), ..Default::default() };
+        assert!(night.matches(&now));
+        // What it leaves alone doesn't count; a level well off does.
+        now.dnd = Some(true);
+        assert!(night.matches(&now));
+        now.volume = Some(0.4);
+        assert!(!night.matches(&now));
+        now.volume = Some(0.3);
+        now.power = Some("balanced".into());
+        assert!(!night.matches(&now));
+        // Unknown now: not as it sets it.
+        now.power = None;
+        assert!(!night.matches(&now));
+        assert!(Scene::default().matches(&Scene::default()));
     }
 }
