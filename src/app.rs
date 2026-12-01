@@ -428,9 +428,6 @@ pub struct App {
     weather_asked: u64,
     /// When the forecast last came into view, for its bars to grow in.
     weather_shown: Instant,
-    /// The popup opened beside the settings window, without a grab: a
-    /// click there doesn't close it, and it shows each change as it's made.
-    pinned: bool,
     /// The card last opened or closed, and when: it folds over a moment.
     toggled: Option<(&'static str, Instant)>,
     /// The refresh button last clicked, and when: it turns once.
@@ -1082,8 +1079,6 @@ impl App {
             move |app: &mut Self| {
                 let applet = &app.core.applet;
                 let mut settings = applet.get_popup_settings(parent, id, None, None, None);
-                // Beside the settings window: open while that one's used.
-                settings.grab = !app.pinned;
                 let (w, h) = app.screen;
                 // What the panel takes, and a little air.
                 let panel = app.panel_room() as u32;
@@ -1187,7 +1182,6 @@ impl App {
     }
 
     fn close(&mut self) -> app::Task<Message> {
-        self.pinned = false;
         if let Some(stop) = self.discover(false) {
             return Task::batch([stop, self.close()]);
         }
@@ -2081,7 +2075,6 @@ impl cosmic::Application for App {
             weather_read: None,
             weather_asked: 0,
             weather_shown: Instant::now(),
-            pinned: false,
             toggled: None,
             spun: None,
             scanned: None,
@@ -2236,13 +2229,7 @@ impl cosmic::Application for App {
             }
             Message::OpenSettings(card) => {
                 crate::settings::open(card);
-                // The popup stays beside it, without its grab (a click
-                // elsewhere would close it), to show each change as it's made.
-                if self.popup.is_some() {
-                    let close = self.close();
-                    self.pinned = true;
-                    return Task::batch([close, self.open()]);
-                }
+                return self.close();
             }
             Message::PrefsChanged => {
                 // Saved by the settings window (or by this applet: the same again).
@@ -2563,10 +2550,6 @@ impl cosmic::Application for App {
             Message::Tick => {
                 let mut tasks = Vec::new();
                 let now = Instant::now();
-                // The settings window closed: the popup beside it goes too.
-                if self.pinned && self.popup.is_some() && crate::settings::OPEN.load(std::sync::atomic::Ordering::Relaxed) == 0 {
-                    tasks.push(self.close());
-                }
                 if self.ddc_due.is_some_and(|due| due <= now) {
                     self.ddc_due = None;
                     tasks.push(run(async { Message::Monitors(ddc::monitors().await) }));

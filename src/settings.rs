@@ -1844,10 +1844,6 @@ fn detail_name(detail: Detail) -> &'static str {
     }
 }
 
-/// How many settings windows the applet started that still run: while one
-/// does, the popup stays open beside it (see `App::pinned`).
-pub static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 /// Opens the window from the applet: Orbit again, in a process of its own.
 pub fn open(card: Option<&str>) {
     let exe = match std::env::current_exe() {
@@ -1869,11 +1865,7 @@ pub fn open(card: Option<&str>) {
     match result {
         // Reaped by a thread, not left a zombie.
         Ok(mut child) => {
-            OPEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            std::thread::spawn(move || {
-                _ = child.wait();
-                OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-            });
+            std::thread::spawn(move || child.wait());
         }
         Err(err) => tracing::warn!("cannot open the settings: {err}"),
     }
