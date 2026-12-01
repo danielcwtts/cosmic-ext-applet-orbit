@@ -1316,38 +1316,32 @@ impl App {
             row
         };
         let volume_icon = volume_icon(self.audio.muted, self.audio.volume);
-        let volume = widget::slider(0.0..=1.0, self.audio.volume, Message::Volume)
-            .step(0.01_f32)
-            .on_release(Message::Released)
-            .into();
+        let volume = widget::slider(0.0..=1.0, self.audio.volume, Message::Volume).step(0.01_f32).on_release(Message::Released);
+        let volume = wheeled(volume.into(), self.audio.volume, 0.0, 0.05, Message::Volume);
         let mut column = widget::Column::new().spacing(4);
         // The sound card has its own.
         if !self.prefs.sections.contains(&Section::Audio) {
             column = column.push(line(volume_icon, Some(Message::Mute), volume, self.audio.volume, Some(Page::Sound)));
         }
         if let Some(level) = self.brightness {
-            let slider = widget::slider(0.05..=1.0, level, Message::SetBrightness)
-                .step(0.01_f32)
-                .on_release(Message::Released)
-                .into();
+            let slider = widget::slider(0.05..=1.0, level, Message::SetBrightness).step(0.01_f32).on_release(Message::Released);
+            let slider = wheeled(slider.into(), level, 0.05, 0.05, Message::SetBrightness);
             // The built-in screen's: a laptop's, as icon.
             column = column.push(line("laptop-symbolic", None, slider, level, None));
         }
         for m in &self.monitors {
             let level = m.level as f32 / m.max as f32;
             let display = m.display;
-            let slider = widget::slider(0.0..=1.0, level, move |v| Message::MonitorLevel(display, v))
-                .step(0.01_f32)
-                .on_release(Message::Released)
-                .into();
+            let slider = widget::slider(0.0..=1.0, level, move |v| Message::MonitorLevel(display, v)).step(0.01_f32).on_release(Message::Released);
+            let slider = wheeled(slider.into(), level, 0.0, 0.05, move |v| Message::MonitorLevel(display, v));
             let row = line("video-display-symbolic", None, slider, level, None);
             column = column.push(widget::tooltip(row, text::caption(m.name.clone()), widget::tooltip::Position::Top));
         }
         if let Some((_, level, max)) = &self.keyboard_light {
-            let slider = widget::slider(0.0..=1.0, *level as f32 / *max as f32, Message::KeyboardLight)
-                .step(1.0 / *max as f32)
-                .on_release(Message::Released)
-                .into();
+            let step = 1.0 / *max as f32;
+            let slider = widget::slider(0.0..=1.0, *level as f32 / *max as f32, Message::KeyboardLight).step(step).on_release(Message::Released);
+            // A keyboard has a few levels: one a notch.
+            let slider = wheeled(slider.into(), *level as f32 / *max as f32, 0.0, step.max(0.05), Message::KeyboardLight);
             column = column.push(line("keyboard-brightness-symbolic", None, slider, *level as f32 / *max as f32, None));
         }
         column.into()
@@ -1884,6 +1878,22 @@ impl Suggestion {
 }
 
 /// A slider's level beside it: "45%", in a fixed width so sliders line up.
+/// A slider the wheel moves too: `step` a notch, a touchpad's by the pixel.
+/// From the value drawn, so mouse_area telling each turn twice sets the
+/// same level twice.
+fn wheeled<'a>(slider: Element<'a, Message>, value: f32, low: f32, step: f32, set: impl Fn(f32) -> Message + 'a) -> Element<'a, Message> {
+    widget::mouse_area(slider)
+        .on_scroll(move |delta| {
+            let level = match delta {
+                // On the steps: 47% up a notch is 50%.
+                iced::mouse::ScrollDelta::Lines { y, .. } => ((value / step).round() + y) * step,
+                iced::mouse::ScrollDelta::Pixels { y, .. } => value + y / 40.0 * step,
+            };
+            set(level.clamp(low, 1.0))
+        })
+        .into()
+}
+
 fn percent(level: f32) -> Element<'static, Message> {
     text::caption(format!("{:.0}%", level * 100.0))
         .width(Length::Fixed(34.0))

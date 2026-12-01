@@ -816,7 +816,7 @@ impl App {
                 .spacing(8)
                 .align_y(Alignment::Center)
                 .push(button::icon(icon::from_name(icon)).padding(6).on_press(mute))
-                .push(widget::slider(0.0..=1.0, value, set).step(0.01_f32).on_release(Message::Released))
+                .push(wheeled(widget::slider(0.0..=1.0, value, set).step(0.01_f32).on_release(Message::Released).into(), value, 0.0, 0.05, set))
                 .push(percent(value))
         };
         let mut column = widget::Column::new()
