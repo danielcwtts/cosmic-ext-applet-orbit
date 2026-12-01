@@ -3,7 +3,14 @@
 //! How busy the machine is: the processor, the memory, the network, read
 //! from /proc. Counters come as totals; the rates are two reads apart.
 
-use std::time::Instant;
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Sample {
@@ -84,6 +91,146 @@ fn network(dev: &str) -> (u64, u64) {
         .fold((0, 0), |(rx, tx), (r, t)| (rx + r, tx + t))
 }
 
+/// Temperatures in °C and how busy the graphics card is, where the
+/// machine tells.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Sensors {
+    pub cpu_temp: Option<f32>,
+    pub gpu_temp: Option<f32>,
+    /// 0..1
+    pub gpu_busy: Option<f32>,
+}
+
+/// Where the readings are, looked for once: the hwmon numbers stay put
+/// until the next boot.
+#[derive(Default)]
+struct Places {
+    cpu: Option<PathBuf>,
+    gpu_temp: Option<PathBuf>,
+    gpu_busy: Option<PathBuf>,
+    /// An NVIDIA card's power state: asked only while it's awake.
+    nvidia: Option<PathBuf>,
+}
+
+static PLACES: LazyLock<Places> = LazyLock::new(places);
+/// Set once nvidia-smi fails: not asked again.
+static NO_SMI: AtomicBool = AtomicBool::new(false);
+
+fn places() -> Places {
+    let mut found = Places::default();
+    let dirs = |at: &str| std::fs::read_dir(at).into_iter().flatten().flatten().map(|e| e.path());
+    for dir in dirs("/sys/class/hwmon") {
+        match std::fs::read_to_string(dir.join("name")).unwrap_or_default().trim() {
+            "coretemp" | "k10temp" | "zenpower" if found.cpu.is_none() => found.cpu = labelled(&dir, &["Package id 0", "Tdie", "Tctl"]),
+            "amdgpu" if found.gpu_temp.is_none() => found.gpu_temp = labelled(&dir, &["edge", "junction"]),
+            _ => {}
+        }
+    }
+    if found.cpu.is_none() {
+        found.cpu = dirs("/sys/class/thermal")
+            .find(|z| std::fs::read_to_string(z.join("type")).is_ok_and(|t| t.trim() == "x86_pkg_temp"))
+            .map(|z| z.join("temp"));
+    }
+    // card0, card1: not their outputs (card1-eDP-1).
+    let card = |c: &PathBuf| c.file_name().is_some_and(|n| n.to_string_lossy().starts_with("card") && !n.to_string_lossy().contains('-'));
+    for card in dirs("/sys/class/drm").filter(card) {
+        let device = card.join("device");
+        if found.gpu_busy.is_none() && device.join("gpu_busy_percent").exists() {
+            found.gpu_busy = Some(device.join("gpu_busy_percent"));
+        }
+        if std::fs::read_to_string(device.join("vendor")).is_ok_and(|v| v.trim() == "0x10de") {
+            found.nvidia = Some(device.join("power/runtime_status"));
+        }
+    }
+    found
+}
+
+/// The first of `labels` a hwmon has: its reading's file.
+fn labelled(dir: &Path, labels: &[&str]) -> Option<PathBuf> {
+    let named: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let file = e.file_name().into_string().ok()?;
+            let input = file.strip_suffix("_label")?.to_string() + "_input";
+            Some((std::fs::read_to_string(e.path()).ok()?.trim().to_string(), dir.join(input)))
+        })
+        .collect();
+    labels.iter().find_map(|l| named.iter().find(|(n, _)| n == l).map(|(_, p)| p.clone()))
+}
+
+pub async fn sensors() -> Sensors {
+    let p = &*PLACES;
+    let read = |path: &Option<PathBuf>| path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()?.trim().parse::<f32>().ok());
+    let mut s = Sensors {
+        cpu_temp: read(&p.cpu).map(|t| t / 1000.0),
+        gpu_temp: read(&p.gpu_temp).map(|t| t / 1000.0),
+        gpu_busy: read(&p.gpu_busy).map(|b| b / 100.0),
+    };
+    // Asking a sleeping card would wake it, and spend the battery.
+    if s.gpu_temp.is_none()
+        && !NO_SMI.load(Ordering::Relaxed)
+        && let Some(status) = &p.nvidia
+        && std::fs::read_to_string(status).is_ok_and(|s| s.trim() != "suspended")
+    {
+        let args = ["--query-gpu=temperature.gpu,utilization.gpu", "--format=csv,noheader,nounits"];
+        match crate::host::output("nvidia-smi", &args, 2).await.ok().and_then(|out| nvidia(&out)) {
+            Some((temp, busy)) => (s.gpu_temp, s.gpu_busy) = (Some(temp), Some(busy)),
+            // ponytail: one failure (or timeout) stops asking until a restart.
+            None => NO_SMI.store(true, Ordering::Relaxed),
+        }
+    }
+    s
+}
+
+/// "59, 7": °C and percent busy, of the first card.
+fn nvidia(out: &str) -> Option<(f32, f32)> {
+    let (temp, busy) = out.lines().next()?.split_once(',')?;
+    Some((temp.trim().parse().ok()?, busy.trim().parse::<f32>().ok()? / 100.0))
+}
+
+/// "66 °C", or °F where the region reads that.
+pub fn degrees(celsius: f32, fahrenheit: bool) -> String {
+    if fahrenheit { format!("{:.0} °F", celsius * 9.0 / 5.0 + 32.0) } else { format!("{celsius:.0} °C") }
+}
+
+/// A filesystem: where it's mounted, kB used and in all.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Disk {
+    pub mount: String,
+    pub used: u64,
+    pub total: u64,
+}
+
+/// The root's, and the home's if it's another filesystem. From the host's
+/// df: a sandbox's / is its own.
+pub async fn disks() -> Vec<Disk> {
+    crate::host::output("env", &["LC_ALL=C", "df", "-P", "-k", "/", "/home"], 3)
+        .await
+        .map(|out| df(&out))
+        .unwrap_or_default()
+}
+
+/// "Filesystem 1024-blocks Used Available Capacity Mounted on", then a
+/// line each; one per filesystem.
+fn df(out: &str) -> Vec<Disk> {
+    let mut seen = Vec::new();
+    let mut disks = Vec::new();
+    for line in out.lines().skip(1) {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (Some(source), Some(used), Some(free), Some(mount)) = (f.first(), f.get(2), f.get(3), f.get(5)) else { continue };
+        let (Ok(used), Ok(free)) = (used.parse::<u64>(), free.parse::<u64>()) else { continue };
+        // Btrfs subvolumes share one device, and its space.
+        if seen.contains(source) {
+            continue;
+        }
+        seen.push(*source);
+        // As df's own percent: the part reserved for root left out.
+        disks.push(Disk { mount: mount.to_string(), used, total: used + free });
+    }
+    disks
+}
+
 /// "1.2 MB/s", "340 kB/s"
 pub fn rate(bytes: f64) -> String {
     match bytes {
@@ -111,5 +258,15 @@ mod tests {
         assert_eq!(network(dev), (1000, 200));
         assert_eq!(rate(1_234_567.0), "1.2 MB/s");
         assert_eq!(rate(340_000.0), "340 kB/s");
+    }
+
+    #[test]
+    fn reads_sensors_and_disks() {
+        assert_eq!(nvidia("59, 7\n"), Some((59.0, 0.07)));
+        assert_eq!(nvidia("[N/A], [N/A]"), None);
+        assert_eq!(degrees(20.0, true), "68 °F");
+        let out = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                   /dev/nvme0n1p3 1000 600 300 67% /\n/dev/nvme0n1p3 1000 600 300 67% /\n/dev/sda1 50 10 40 20% /home\n";
+        assert_eq!(df(out), vec![Disk { mount: "/".into(), used: 600, total: 900 }, Disk { mount: "/home".into(), used: 10, total: 50 }]);
     }
 }

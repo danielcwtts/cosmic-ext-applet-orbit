@@ -334,6 +334,11 @@ strings!(
     weather_alert_snow,
     weather_alert_hail,
     weather_alert_ice,
+    battery_health,
+    charge_cycles,
+    charging_rate,
+    discharging_rate,
+    charge_history,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));
