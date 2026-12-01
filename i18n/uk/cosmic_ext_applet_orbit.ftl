@@ -341,3 +341,4 @@ this-week = Цей тиждень
 charge-alert = Повідомити, коли заряджено
 charged-unplug = Заряджено — можна від’єднати
 no-matches = Нічого не знайдено
+days-in-a-row = Days in a row

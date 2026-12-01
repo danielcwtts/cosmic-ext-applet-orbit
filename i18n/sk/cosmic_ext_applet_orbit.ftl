@@ -341,3 +341,4 @@ this-week = Tento týždeň
 charge-alert = Upozorniť po nabití
 charged-unplug = Nabité — môžete odpojiť nabíjačku
 no-matches = Žiadne zhody
+days-in-a-row = Days in a row

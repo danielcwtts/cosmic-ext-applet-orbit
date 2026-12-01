@@ -395,6 +395,7 @@ strings!(
     charge_alert,
     charged_unplug,
     no_matches,
+    days_in_a_row,
 );
 
 pub static T: LazyLock<Strings> = LazyLock::new(|| load(&LOADER));

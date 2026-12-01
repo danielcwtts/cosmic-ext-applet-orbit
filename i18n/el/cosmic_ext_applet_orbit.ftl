@@ -341,3 +341,4 @@ this-week = Αυτή την εβδομάδα
 charge-alert = Ειδοποίηση όταν φορτιστεί
 charged-unplug = Φορτίστηκε — μπορείτε να αποσυνδέσετε
 no-matches = Δεν βρέθηκαν αποτελέσματα
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Minggu iki
 charge-alert = Kabari yen wis kebak
 charged-unplug = Wis kebak — bisa dicopot
 no-matches = Ora ana sing cocog
+days-in-a-row = Days in a row

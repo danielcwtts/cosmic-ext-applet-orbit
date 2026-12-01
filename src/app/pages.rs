@@ -491,6 +491,7 @@ fn focus_week(days: &pomodoro::Days, today: civil::Date) -> Element<'static, Mes
     let most = week.iter().map(|&(_, m)| m).max().unwrap_or(0).max(120) as f32;
     let total: u32 = week.iter().map(|&(_, m)| m).sum();
     let done_today = week.iter().find(|&&(d, _)| d == today).map_or(0, |&(_, m)| m);
+    let streak = pomodoro::streak(days, today);
     let mut bars = widget::Row::new().spacing(6).height(Length::Fixed(HIGH)).align_y(Alignment::End);
     let mut labels = widget::Row::new().spacing(6);
     for &(day, minutes) in &week {
@@ -517,6 +518,14 @@ fn focus_week(days: &pomodoro::Days, today: civil::Date) -> Element<'static, Mes
         )
         .push(bars)
         .push(labels)
-        .push(text::caption(format!("{} · {}", T.today, pomodoro::hours_minutes(done_today))))
+        .push(
+            widget::Row::new()
+                .spacing(6)
+                .align_y(Alignment::Center)
+                .push(text::caption(format!("{} · {}", T.today, pomodoro::hours_minutes(done_today))).width(Length::Fill))
+                // The number apart from its label: the translations take no numbers.
+                .push_maybe((streak > 0).then(|| text::caption(T.days_in_a_row)))
+                .push_maybe((streak > 0).then(|| text::caption(format!("🔥 {streak}")).font(cosmic::font::bold()))),
+        )
         .into()
 }

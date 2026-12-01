@@ -341,3 +341,4 @@ this-week = 今週
 charge-alert = 充電完了時に通知
 charged-unplug = 充電完了 — 電源を外せます
 no-matches = 一致する項目はありません
+days-in-a-row = Days in a row

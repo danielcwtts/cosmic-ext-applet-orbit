@@ -341,3 +341,4 @@ this-week = Ова недеља
 charge-alert = Обавести ме кад се напуни
 charged-unplug = Напуњено — можеш да искључиш пуњач
 no-matches = Нема поклапања
+days-in-a-row = Days in a row

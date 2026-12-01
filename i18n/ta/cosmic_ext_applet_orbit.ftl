@@ -341,3 +341,4 @@ this-week = இந்த வாரம்
 charge-alert = மின்னேற்றம் முடிந்ததும் தெரிவி
 charged-unplug = மின்னேற்றப்பட்டது — இணைப்பைத் துண்டிக்கலாம்
 no-matches = பொருத்தங்கள் இல்லை
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Тази седмица
 charge-alert = Известяване при заредена батерия
 charged-unplug = Заредено — можете да изключите зарядното
 no-matches = Няма съвпадения
+days-in-a-row = Days in a row

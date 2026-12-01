@@ -341,3 +341,4 @@ this-week = Shu hafta
 charge-alert = Quvvatlanganda xabar berish
 charged-unplug = Quvvatlandi — zaryadlagichni uzishingiz mumkin
 no-matches = Mosliklar yoʻq
+days-in-a-row = Days in a row

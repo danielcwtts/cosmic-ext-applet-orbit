@@ -341,3 +341,4 @@ this-week = Questa settimana
 charge-alert = Avvisami a ricarica completata
 charged-unplug = Batteria carica — puoi scollegarla
 no-matches = Nessuna corrispondenza
+days-in-a-row = Days in a row

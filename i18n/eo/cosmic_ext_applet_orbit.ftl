@@ -341,3 +341,4 @@ this-week = Ĉi tiu semajno
 charge-alert = Sciigi min post ŝargiĝo
 charged-unplug = Ŝargita — vi povas malkonekti
 no-matches = Neniuj trafoj
+days-in-a-row = Days in a row

@@ -158,6 +158,20 @@ pub fn week(days: &Days, today: jiff::civil::Date) -> Vec<(jiff::civil::Date, u3
         .collect()
 }
 
+/// Days in a row with some focus, back from today, or from yesterday
+/// while today has none yet.
+pub fn streak(days: &Days, today: jiff::civil::Date) -> u32 {
+    let focused = |d: jiff::civil::Date| days.get(&d.to_string()).is_some_and(|m| *m > 0);
+    let mut day = if focused(today) { today } else { today.yesterday().unwrap_or(today) };
+    let mut n = 0;
+    while focused(day) {
+        n += 1;
+        let Ok(before) = day.yesterday() else { break };
+        day = before;
+    }
+    n
+}
+
 /// Made-up days for a preview's screenshots: this week up to today.
 pub fn sample(today: jiff::civil::Date) -> Days {
     let mut days = Days::new();
@@ -242,6 +256,15 @@ mod tests {
         assert_eq!(hours_minutes(200), "3 h 20 min");
         assert_eq!(hours_minutes(45), "45 min");
         assert_eq!(hours_minutes(120), "2 h");
+
+        let mut run = Days::new();
+        for d in ["2026-11-27", "2026-11-29", "2026-11-30"] {
+            run.insert(d.into(), 25);
+        }
+        assert_eq!(streak(&run, day), 2, "today not yet: from yesterday");
+        run.insert("2026-12-01".into(), 5);
+        assert_eq!(streak(&run, day), 3);
+        assert_eq!(streak(&run, jiff::civil::date(2026, 12, 3)), 0, "a day missed");
 
         let week = week(&days, day);
         assert_eq!(week.len(), 7);

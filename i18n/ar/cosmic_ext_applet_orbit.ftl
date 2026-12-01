@@ -341,3 +341,4 @@ this-week = هذا الأسبوع
 charge-alert = أعلمني عند اكتمال الشحن
 charged-unplug = اكتمل الشحن — يمكنك فصل الشاحن
 no-matches = لا توجد نتائج
+days-in-a-row = Days in a row

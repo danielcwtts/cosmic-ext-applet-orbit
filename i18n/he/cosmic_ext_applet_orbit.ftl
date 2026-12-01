@@ -341,3 +341,4 @@ this-week = השבוע
 charge-alert = להודיע לי כשהטעינה הושלמה
 charged-unplug = נטען — אפשר לנתק מהחשמל
 no-matches = אין תוצאות
+days-in-a-row = Days in a row

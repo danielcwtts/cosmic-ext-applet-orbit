@@ -341,3 +341,4 @@ this-week = Den här veckan
 charge-alert = Meddela när laddat
 charged-unplug = Laddat — du kan koppla ur
 no-matches = Inga träffar
+days-in-a-row = Days in a row

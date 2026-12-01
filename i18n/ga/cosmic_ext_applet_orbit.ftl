@@ -341,3 +341,4 @@ this-week = An tseachtain seo
 charge-alert = Cuir in iúl dom nuair atá sé luchtaithe
 charged-unplug = Luchtaithe — is féidir é a dhíphlugáil
 no-matches = Gan torthaí
+days-in-a-row = Days in a row

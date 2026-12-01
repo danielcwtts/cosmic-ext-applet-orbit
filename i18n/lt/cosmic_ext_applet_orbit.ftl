@@ -341,3 +341,4 @@ this-week = Ši savaitė
 charge-alert = Pranešti, kai įkrauta
 charged-unplug = Įkrauta — galite atjungti
 no-matches = Atitikmenų nėra
+days-in-a-row = Days in a row

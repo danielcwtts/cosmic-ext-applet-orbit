@@ -341,3 +341,4 @@ this-week = Denne veka
 charge-alert = Gje beskjed når det er lada
 charged-unplug = Lada — du kan kopla frå
 no-matches = Ingen treff
+days-in-a-row = Days in a row

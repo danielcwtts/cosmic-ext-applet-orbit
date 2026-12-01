@@ -341,3 +341,4 @@ this-week = Ngayong linggo
 charge-alert = Sabihan ako kapag na-charge na
 charged-unplug = Na-charge na — puwede mo nang tanggalin sa saksakan
 no-matches = Walang tugma
+days-in-a-row = Days in a row

@@ -511,6 +511,10 @@ pub struct App {
     paged: Instant,
     /// The tile last clicked, and when: its icon wobbles for a moment.
     tapped: Option<(Tile, Instant)>,
+    /// A focus just done: when the confetti from the pomodoro's ring
+    /// started; and when one was owed, the ring out of sight.
+    confetti: Option<Instant>,
+    confetti_owed: Option<Instant>,
     /// Newest first.
     notifications: Vec<Notification>,
     /// Put off for later: out of sight, kept with the rest.
@@ -1287,6 +1291,7 @@ impl App {
         if self.page != Page::Password {
             self.page = Page::Main;
         }
+        self.cheer();
         // The calendar opens on today, whatever month was left shown.
         let today = self.now.date();
         let mut tasks = vec![untip];
@@ -1934,6 +1939,17 @@ impl App {
         }
     }
 
+    /// The confetti owed for a focus done, once the pomodoro's ring is in
+    /// sight; not after ten minutes.
+    fn cheer(&mut self) {
+        if self.popup.is_none() || self.page != Page::Main {
+            return;
+        }
+        if self.confetti_owed.take().is_some_and(|at| at.elapsed() < Duration::from_secs(600)) {
+            self.confetti = Some(Instant::now());
+        }
+    }
+
     /// Each second: the pomodoro's phase, keep awake's end, and a new day.
     fn tick(&mut self) -> app::Task<Message> {
         if self.awake_until.as_ref().is_some_and(|(until, _)| self.now >= *until) {
@@ -1944,6 +1960,10 @@ impl App {
         if let Some(phase) = self.pomodoro.tick(at) {
             if phase != pomodoro::Phase::Focus {
                 self.log_focus(focused);
+                if self.prefs.animate {
+                    self.confetti_owed = Some(at);
+                    self.cheer();
+                }
             }
             self.focus_dnd();
             let (summary, body) = match phase {
@@ -2590,6 +2610,8 @@ impl cosmic::Application for App {
             month_turned: None,
             paged: Instant::now(),
             tapped: None,
+            confetti: None,
+            confetti_owed: None,
             notifications: Vec::new(),
             snoozed: Vec::new(),
             groups_open: HashSet::new(),
@@ -2797,6 +2819,7 @@ impl cosmic::Application for App {
                 self.page = page;
                 self.query.clear();
                 self.paged = Instant::now();
+                self.cheer();
                 self.show_qr = false;
                 self.confirming = None;
                 // The QR holds the password: only on its page.
@@ -4152,6 +4175,7 @@ impl cosmic::Application for App {
                 || self.spun.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.month_turned.is_some_and(|(_, at)| at.elapsed() < INTRO)
                 || self.full.is_some_and(|at| at.elapsed() < flourish::BUMP)
+                || self.confetti.is_some_and(|at| at.elapsed().as_secs_f32() < sky::CONFETTI)
                 || (self.usage_reading && self.prefs.sections.contains(&Section::Usage))
             {
                 subs.push(iced::time::every(FAST).map(|_| Message::Frame));

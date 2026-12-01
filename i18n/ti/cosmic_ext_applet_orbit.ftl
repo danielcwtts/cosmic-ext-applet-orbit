@@ -341,3 +341,4 @@ this-week = እዚ ሰሙን
 charge-alert = ቻርጅ ምስ ተገብረ ሓብረኒ
 charged-unplug = ቻርጅ ተገይሩ — ካብ ሶኬት ክትፈልዮ ትኽእል
 no-matches = ዝሰማማዕ የለን
+days-in-a-row = Days in a row

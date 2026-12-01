@@ -341,3 +341,4 @@ this-week = Diese Woche
 charge-alert = Melden, wenn aufgeladen
 charged-unplug = Aufgeladen — Netzstecker kann gezogen werden
 no-matches = Keine Treffer
+days-in-a-row = Days in a row

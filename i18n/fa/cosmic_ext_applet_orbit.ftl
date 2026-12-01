@@ -341,3 +341,4 @@ this-week = این هفته
 charge-alert = پس از شارژ خبرم کن
 charged-unplug = شارژ شد — می‌شود از برق جدا کرد
 no-matches = موردی یافت نشد
+days-in-a-row = Days in a row

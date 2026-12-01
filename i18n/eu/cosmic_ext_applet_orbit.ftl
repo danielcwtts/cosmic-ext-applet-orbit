@@ -341,3 +341,4 @@ this-week = Aste hau
 charge-alert = Abisatu kargatzean
 charged-unplug = Kargatuta — deskonekta dezakezu
 no-matches = Ez dago bat-etortzerik
+days-in-a-row = Days in a row

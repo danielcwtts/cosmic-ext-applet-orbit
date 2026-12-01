@@ -341,3 +341,4 @@ this-week = Tuần này
 charge-alert = Báo khi sạc xong
 charged-unplug = Đã sạc — có thể rút sạc
 no-matches = Không có kết quả khớp
+days-in-a-row = Days in a row

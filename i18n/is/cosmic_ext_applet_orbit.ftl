@@ -341,3 +341,4 @@ this-week = Þessi vika
 charge-alert = Láta mig vita þegar hlaðið er
 charged-unplug = Hlaðið — þú mátt taka úr sambandi
 no-matches = Engar niðurstöður
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = Săptămâna aceasta
 charge-alert = Anunță-mă când e încărcată
 charged-unplug = Încărcată — poți deconecta încărcătorul
 no-matches = Nicio potrivire
+days-in-a-row = Days in a row

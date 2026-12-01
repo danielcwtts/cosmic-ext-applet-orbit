@@ -341,3 +341,4 @@ this-week = Гэты тыдзень
 charge-alert = Паведаміць, калі зарадзіцца
 charged-unplug = Зараджана — можна адключыць
 no-matches = Нічога не знойдзена
+days-in-a-row = Days in a row

@@ -341,3 +341,4 @@ this-week = 本周
 charge-alert = 充好电时通知我
 charged-unplug = 已充好电 — 可以拔掉电源
 no-matches = 无匹配项
+days-in-a-row = Days in a row

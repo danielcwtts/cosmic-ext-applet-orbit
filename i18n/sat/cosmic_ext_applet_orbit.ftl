@@ -341,3 +341,4 @@ this-week = ᱱᱚᱣᱟ ᱦᱟᱯᱛᱟ
 charge-alert = ᱪᱟᱨᱡ ᱞᱮᱱ ᱠᱷᱟᱱ ᱵᱟᱰᱟᱭ ᱦᱚᱪᱚ ᱢᱮ
 charged-unplug = ᱪᱟᱨᱡ ᱮᱱᱟ — ᱯᱞᱟᱜ ᱚᱪᱚᱜ ᱫᱟᱲᱮᱭᱟᱜ ᱢᱮᱭᱟ
 no-matches = ᱡᱚᱲᱟᱣ ᱵᱟᱹᱱᱩᱜᱼᱟ
+days-in-a-row = Days in a row

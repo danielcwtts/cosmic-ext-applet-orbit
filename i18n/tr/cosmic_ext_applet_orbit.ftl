@@ -341,3 +341,4 @@ this-week = Bu hafta
 charge-alert = Şarj olunca haber ver
 charged-unplug = Şarj oldu — fişten çekebilirsiniz
 no-matches = Eşleşme yok
+days-in-a-row = Days in a row

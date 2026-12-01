@@ -341,3 +341,4 @@ this-week = Ezen a héten
 charge-alert = Szólj, ha feltöltődött
 charged-unplug = Feltöltve — kihúzhatod a töltőt
 no-matches = Nincs találat
+days-in-a-row = Days in a row

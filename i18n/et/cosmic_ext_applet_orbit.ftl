@@ -341,3 +341,4 @@ this-week = See nädal
 charge-alert = Teavita, kui on laetud
 charged-unplug = Laetud — võid laadija lahti ühendada
 no-matches = Vasteid pole
+days-in-a-row = Days in a row

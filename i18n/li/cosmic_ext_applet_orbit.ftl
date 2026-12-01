@@ -341,3 +341,4 @@ this-week = Dees week
 charge-alert = Melde es 't opgelaje is
 charged-unplug = Opgelaje — de stekker kan eruut
 no-matches = Gein resultate
+days-in-a-row = Days in a row
