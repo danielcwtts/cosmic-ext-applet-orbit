@@ -182,7 +182,10 @@ mod tests {
 }
 
 /// A desktop notification, as any app sends one.
+/// Orbit's bodies are plain text: escaped, as COSMIC's server reads markup
+/// (and links) in them, which an event's title or a file name could carry.
 pub async fn notify(summary: String, body: String) {
+    let body = body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let Ok(conn) = crate::bus::session().await else { return };
     let hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> =
         std::collections::HashMap::from([("desktop-entry", crate::APP_ID.into())]);
