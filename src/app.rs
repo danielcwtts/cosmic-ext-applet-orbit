@@ -2074,10 +2074,10 @@ impl App {
             .into()
     }
 
-    /// Whether the cards not pinned wait under "More": in one column, and
-    /// not while searching, which looks through them all.
+    /// Whether the cards not pinned wait under "More": asked for, in one
+    /// column, and not while searching, which looks through them all.
     fn tucking(&self) -> bool {
-        self.columns() == 1 && self.query.is_empty()
+        self.prefs.compact && self.columns() == 1 && self.query.is_empty()
     }
 
     /// A notification came since the popup last showed them.
@@ -3151,7 +3151,11 @@ impl cosmic::Application for App {
                     "medium" => app.prefs.tile_style = crate::config::TileStyle::Medium,
                     "low" => app.prefs.tile_style = crate::config::TileStyle::Low,
                     "calendar" => app.prefs.calendar_open = true,
-                    "more" => app.prefs.more_open = true,
+                    "compact" => app.prefs.compact = true,
+                    "more" => {
+                        app.prefs.compact = true;
+                        app.prefs.more_open = true;
+                    }
                     "weather" => {
                         app.prefs.weather_open = true;
                         app.prefs.weather_hourly = true;
